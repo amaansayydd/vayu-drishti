@@ -6,6 +6,7 @@
   vayu inspect --file data/raw/ncmrwf/00/tp/2025-09_d19-19_pf.grib   members / grid / steps of a downloaded file
   vayu convert --date 2025-09-19               GRIB -> data/zarr/ncmrwf/<date>.zarr
   vayu climate-dates --date 2025-09-19         list the archive runs for that date's model climate
+  vayu boundaries                              build + validate Nanded taluka polygons from OpenStreetMap
   vayu demo-cap                                write a sample CAP 1.2 file from SYNTHETIC data
 """
 
@@ -34,6 +35,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("inspect"); p.add_argument("--file", required=True)
     p = sub.add_parser("convert"); p.add_argument("--date", type=_date, required=True)
     p = sub.add_parser("climate-dates"); p.add_argument("--date", type=_date, required=True)
+    sub.add_parser("boundaries")
     sub.add_parser("demo-cap")
 
     a = ap.parse_args(argv)
@@ -87,6 +89,19 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{len(dates)} runs; low-confidence: {low_confidence(len(dates))}")
         for d in dates:
             print(d.isoformat())
+
+    elif a.cmd == "boundaries":
+        import json
+
+        from vayu.boundaries import build, validate, write
+
+        out = data_path(cfg, "boundaries")
+        talukas, district = build(cfg, out.parent / "osm_cache")
+        report = validate(talukas, district, cfg["boundaries"]["osm"]["official_talukas"])
+        write(talukas, district, out)
+        print(talukas[["name", "name_osm", "name_mr", "area_km2", "osm_id"]].to_string(index=False))
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        print(f"wrote {out}")
 
     elif a.cmd == "demo-cap":
         from vayu.alert.cap import build_alert

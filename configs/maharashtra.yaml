@@ -9,7 +9,7 @@ project:
 # Area crop requested server-side from TIGGE (N/W/S/E), degrees.
 area:
   maharashtra: {north: 22.5, west: 72.5, south: 15.5, east: 81.0}
-  nanded: {north: 19.9, west: 76.9, south: 18.2, east: 78.3}   # approximate bbox
+  nanded: {north: 20.0, west: 76.85, south: 18.15, east: 78.45}  # OSM district extent 76.93-78.37E, 18.26-19.93N, plus margin
 
 # Replay events. Dates are 00 UTC forecast initialisation dates to fetch ([start, end], inclusive).
 # `source` says which forecast archive can cover the event (see reports/VAYU DRISHTI feasibility options.md).
@@ -97,3 +97,13 @@ paths:
   # and any cleaned file we publish must stay ODbL). geoBoundaries ADM3 (ODbL) as cross-check.
   # Do NOT use GADM (8 of 16 talukas, misspelt, redistribution forbidden).
   boundaries: data/boundaries/nanded_talukas_osm.gpkg
+
+# Administrative boundaries from OpenStreetMap (© OpenStreetMap contributors, ODbL 1.0).
+boundaries:
+  osm:
+    district_relation: 1991143          # Nanded district, admin_level 5
+    taluka_relations: [10340187, 10340188, 10340189, 10340190, 10340191, 10340192, 10340193, 10340194,
+                       10340195, 10340196, 10340197, 10340198, 10340199, 10340200, 10340201, 10340202]
+    # Official list from the Nanded Collector's website (16 talukas).
+    official_talukas: [Nanded, Ardhapur, Bhokar, Mudkhed, Biloli, Naigaon, Degloor, Mukhed,
+                       Dharmabad, Umari, Hadgaon, Himayatnagar, Kandhar, Loha, Kinwat, Mahur]

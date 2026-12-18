@@ -1,4 +1,11 @@
-"""Aggregate gridded per-member flags to talukas/districts. The 5 km/12 km grid never alerts per cell."""
+"""Aggregate gridded per-member flags to talukas/districts. The grid never alerts per cell.
+
+Masks can be either
+- 2-D integer (lat, lon) with unit ids 0..n-1 and NaN elsewhere (one unit per cell), or
+- 3-D boolean (unit, lat, lon), where a cell may belong to more than one unit.
+Use `unit_masks_3d` for real talukas: some (e.g. Ardhapur, ~300 km²) are only one or two forecast
+cells wide, so every unit is guaranteed at least the cell under its representative point.
+"""
 
 from __future__ import annotations
 
@@ -12,16 +19,33 @@ def unit_mask(gdf, lon: np.ndarray, lat: np.ndarray) -> np.ndarray:
     return regionmask.mask_geopandas(gdf, lon, lat).values
 
 
+def unit_masks_3d(gdf, lon: np.ndarray, lat: np.ndarray) -> np.ndarray:
+    """Boolean (unit, lat, lon): cells whose centre lies in the unit, plus the cell nearest each unit's
+    representative point so that no unit is left without cells."""
+    import regionmask
+
+    lon, lat = np.asarray(lon), np.asarray(lat)
+    m2 = regionmask.mask_geopandas(gdf, lon, lat).values
+    out = np.stack([m2 == u for u in range(len(gdf))])
+    for u, geom in enumerate(gdf.geometry):
+        p = geom.representative_point()
+        out[u, int(np.abs(lat - p.y).argmin()), int(np.abs(lon - p.x).argmin())] = True
+    return out
+
+
+def _cells(mask: np.ndarray, u: int) -> np.ndarray:
+    return mask[u] if mask.ndim == 3 else (mask == u)
+
+
 def unit_probabilities(member_flags: np.ndarray, mask: np.ndarray, n_units: int, min_cells: int = 1) -> np.ndarray:
     """Fraction of members in which at least `min_cells` cells of each unit are flagged.
 
-    member_flags: boolean (member, lat, lon). mask: (lat, lon) with unit ids 0..n_units-1, NaN elsewhere.
-    Returns (n_units,) probabilities.
+    member_flags: boolean (member, lat, lon). Returns (n_units,) probabilities (NaN for empty units).
     """
     flags = np.asarray(member_flags, dtype=bool)
     out = np.zeros(n_units)
     for u in range(n_units):
-        cells = mask == u
+        cells = _cells(mask, u)
         if not cells.any():
             out[u] = np.nan
             continue
@@ -35,7 +59,7 @@ def unit_stat(field: np.ndarray, mask: np.ndarray, n_units: int, how: str = "max
     fn = {"max": np.nanmax, "mean": np.nanmean}[how]
     out = np.full(n_units, np.nan)
     for u in range(n_units):
-        vals = field[mask == u]
+        vals = field[_cells(mask, u)]
         if vals.size and not np.all(np.isnan(vals)):
             out[u] = fn(vals)
     return out

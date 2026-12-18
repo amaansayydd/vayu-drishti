@@ -9,8 +9,9 @@ feasible with laptops and free data: [reports/VAYU DRISHTI feasibility options.m
 
 ```bash
 uv sync --extra dev
+uv run vayu boundaries                     # Nanded's 16 talukas from OpenStreetMap -> data/boundaries/
 uv run pytest
-uv run streamlit run dashboard/app.py      # synthetic data until real replays exist
+uv run streamlit run dashboard/app.py      # synthetic forecast on the real talukas until replays exist
 ```
 
 Need TempestExtremes (rain-system tracking)? Use conda/micromamba instead: see `environment.yml`.
@@ -57,6 +58,7 @@ vayu/climate  model-climate date windows and quantiles
 vayu/detect   EFI, SOT
 vayu/track    TempestExtremes wrapper (step 6)
 vayu/sharpen  bicubic + hard rain conservation (U-Net later)
+vayu/boundaries.py  OSM taluka builder + validation (ODbL)
 vayu/alert    IMD rules, taluka aggregation, EN/MR reasons, CAP 1.2
 vayu/verify   POD/FAR, FSS, CRPS, Brier
 dashboard/    Streamlit forecaster review
@@ -69,6 +71,6 @@ dashboard/    Streamlit forecaster review
 | EFI/SOT, climate windows, IMD rain/heat rules, colour proposals, reasons, CAP 1.2, conservation, scores | implemented + unit tests |
 | ECDS fetch, GRIB -> Zarr | written and tested on synthetic GRIB; **not yet run against real ECDS data** |
 | Dashboard | runs on synthetic data |
-| Taluka boundaries | not yet downloaded: use OpenStreetMap (all 16 Nanded talukas, Marathi names), not GADM |
+| Taluka boundaries | `vayu boundaries`: 16 Nanded talukas from OSM with Marathi names, validated against the Collector's list (100 % district coverage, no overlaps) |
 | August 2025 replay | needs NOAA GEFS via dynamical.org (NCMRWF has no August 2025) |
 | TempestExtremes tracking, U-Net downscaler, verification report | to do |

@@ -159,6 +159,18 @@ def test_efi_ignores_missing_members():
 def test_demo_pipeline_runs():
     from vayu.demo import synthetic_case
 
-    case = synthetic_case(CFG)
+    case = synthetic_case(CFG, use_talukas=False)
     assert len(case["rows"]) == 9
     assert {r["colour"] for r in case["rows"]} <= {"green", "yellow", "orange", "red"}
+
+
+def test_demo_with_real_talukas_if_built():
+    from vayu.config import data_path
+    from vayu.demo import synthetic_case
+
+    if not data_path(CFG, "boundaries").exists():
+        pytest.skip("run `vayu boundaries` first")
+    case = synthetic_case(CFG)
+    assert len(case["rows"]) == 16
+    assert all(case["mask"][u].any() for u in range(16))   # every taluka has at least one cell
+    assert all(r["unit_mr"] for r in case["rows"])

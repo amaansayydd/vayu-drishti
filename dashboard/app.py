@@ -38,7 +38,8 @@ seed = st.sidebar.number_input("Synthetic seed", value=7, step=1)
 
 case = synthetic_case(cfg, seed=int(seed), lead_day=lead)
 if case["synthetic"]:
-    st.warning("SYNTHETIC DATA: made-up forecast and demo units for testing the interface. Not a result.")
+    st.warning("SYNTHETIC DATA: made-up forecast for testing the interface. Not a result."
+               + ("" if case["talukas"] is not None else " Run `vayu boundaries` to use the real Nanded talukas."))
 
 rows = pd.DataFrame(case["rows"])
 if "decisions" not in st.session_state:
@@ -53,16 +54,28 @@ with left:
     axes[0].set_title(f"EFI, 24 h rain, day {lead}")
     fig.colorbar(im, ax=axes[0], fraction=0.046)
 
-    colour_idx = {"green": 0, "yellow": 1, "orange": 2, "red": 3}
-    unit_colour = np.full(case["mask"].shape, np.nan)
-    for u, c in enumerate(rows["colour"]):
-        unit_colour[case["mask"] == u] = colour_idx[c]
-    cmap = ListedColormap([IMD_RGB[c] for c in ("green", "yellow", "orange", "red")])
-    axes[1].pcolormesh(lon, lat, unit_colour, cmap=cmap, vmin=-0.5, vmax=3.5, shading="auto")
-    axes[1].set_title("Proposed colour per unit")
+    talukas = case["talukas"]
+    if talukas is not None:
+        talukas.boundary.plot(ax=axes[0], color="k", linewidth=0.6)
+        talukas.assign(c=[IMD_RGB[c] for c in rows["colour"]]).plot(
+            ax=axes[1], color=[IMD_RGB[c] for c in rows["colour"]], edgecolor="white", linewidth=0.8)
+        for (_, t), name in zip(talukas.iterrows(), talukas["name"]):
+            pt = t.geometry.representative_point()
+            axes[1].annotate(name, (pt.x, pt.y), ha="center", va="center", fontsize=6.5, color="black")
+        axes[1].set_title("Proposed colour per taluka")
+    else:
+        colour_idx = {"green": 0, "yellow": 1, "orange": 2, "red": 3}
+        unit_colour = np.full(case["mask"].shape, np.nan)
+        for u, c in enumerate(rows["colour"]):
+            unit_colour[case["mask"] == u] = colour_idx[c]
+        cmap = ListedColormap([IMD_RGB[c] for c in ("green", "yellow", "orange", "red")])
+        axes[1].pcolormesh(lon, lat, unit_colour, cmap=cmap, vmin=-0.5, vmax=3.5, shading="auto")
+        axes[1].set_title("Proposed colour per demo unit")
     for ax in axes:
         ax.set_xlabel("lon"); ax.set_ylabel("lat"); ax.set_aspect("equal")
     st.pyplot(fig)
+    if talukas is not None:
+        st.caption("Taluka boundaries © OpenStreetMap contributors, ODbL 1.0.")
 
 with right:
     st.subheader("Proposals")
@@ -73,7 +86,8 @@ with right:
         key = f"{r['unit']}|{r['valid_date']}"
         decision = st.session_state.decisions.get(key, "pending")
         with st.container(border=True):
-            st.markdown(f"**{r['unit']}** · :{'red' if r['colour']=='red' else 'orange'}[{r['colour'].upper()}] · {decision}")
+            unit_label = r["unit_mr"] if (lang == "मराठी" and r["unit_mr"]) else r["unit"]
+            st.markdown(f"**{unit_label}** · :{'red' if r['colour']=='red' else 'orange'}[{r['colour'].upper()}] · {decision}")
             st.caption(r[reason_col])
             c1, c2 = st.columns(2)
             if c1.button("Approve", key=f"a{i}"):
