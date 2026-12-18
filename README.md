@@ -2,7 +2,8 @@
 
 Post-processing layer on NCMRWF's NEPS-G 23-member ensemble: flags unusual weather against the
 model's own climate (EFI/SOT), proposes IMD colours per taluka with reasons in English and Marathi,
-and exports forecaster-approved alerts as CAP 1.2. Plan and design: [KICKOFF.md](KICKOFF.md).
+and exports forecaster-approved alerts as CAP 1.2. Plan and design: [KICKOFF.md](KICKOFF.md). What is
+feasible with laptops and free data: [reports/VAYU DRISHTI feasibility options.md](reports/VAYU%20DRISHTI%20feasibility%20options.md).
 
 ## Setup (laptop, no GPU)
 
@@ -18,32 +19,40 @@ Need TempestExtremes (rain-system tracking)? Use conda/micromamba instead: see `
 
 | What | Sign up | Then |
 |---|---|---|
-| TIGGE (NEPS-G forecasts) | ECMWF account, accept the TIGGE licence | put your key in `~/.ecmwfapirc` (from your ECMWF API key page) |
+| TIGGE (NCMRWF NEPS-G forecasts) | ECMWF Data Store (https://ecds.ecmwf.int) account, accept the TIGGE licence | put `url:` and `key:` from your ECDS profile in `~/.ecdsapirc` (or set `ECDS_URL` / `ECDS_KEY`) |
 | ERA5 | Copernicus CDS account, accept the ERA5 licence | `~/.cdsapirc` |
 | IMERG | NASA Earthdata login | `~/.netrc` |
 | IMDAA | NCMRWF RDS portal registration | manual download |
 
-Never commit credentials or anything under `data/` (research-licensed, non-commercial).
+Never commit credentials or anything under `data/`. NCMRWF/IMD data in TIGGE are CC BY-NC 4.0
+(non-commercial, acknowledge NCMRWF); taluka boundaries from OpenStreetMap are ODbL (show attribution).
 
-## First real run
+## First real run (September 2025 floods)
+
+NCMRWF has **no August 2025** in TIGGE (also ~17 May–18 Jun 2025 and 24 Oct 2025–30 Sep 2026); fetch
+skips those dates. The August Mukhed cloudburst needs NOAA GEFS, which is not built yet.
 
 ```bash
-uv run vayu fetch --date 2025-08-28 --dry-run   # print the TIGGE requests first
-uv run vayu fetch --date 2025-08-28             # queue at ECMWF; can take a while
-uv run vayu convert --date 2025-08-28           # GRIB -> data/zarr/neps-g_2025-08-28.zarr
-uv run vayu climate-dates --date 2025-08-28     # which archive runs the model climate needs
+uv run vayu fetch --date 2025-09-19 --dry-run   # print the ECDS requests first
+uv run vayu fetch --date 2025-09-19             # one test date: queued at ECDS, can take a while
+uv run vayu inspect --file data/raw/ncmrwf/00/tp/2025-09_d19-19_pf.grib   # CHECK member numbers, grid, steps
+uv run vayu convert --date 2025-09-19           # GRIB -> data/zarr/ncmrwf/2025-09-19.zarr
+uv run vayu event --name monsoon_2025_sep       # all init dates 10–22 Sep, batched per month
+uv run vayu climate --date 2025-09-19 --dry-run # model-climate runs (2020–2024, ±15 days) to fetch
 uv run vayu demo-cap                            # sample CAP 1.2 file (synthetic)
 ```
 
-Before bulk downloads, confirm in the TIGGE MARS catalogue that NCMRWF (`origin=dems`) has `tp`
-and `mx2t6` for these dates, and how its perturbed and lagged members are numbered (all marked
-UNVERIFIED in `configs/maharashtra.yaml`).
+Before the bulk climate download, use `inspect` on the first file to confirm: the perturbed members
+(metadata says 11 + control; ECDS cost estimate implies 13 per field), the grid (expected native
+0.18° lon × 0.12° lat), and that `level_type: single_level` in the config was accepted. If ECDS rejects
+a request, open the TIGGE download form, pick the same options, click "Show API request", and copy the
+exact values into `configs/maharashtra.yaml`.
 
 ## Layout
 
 ```
 configs/      area, events, TIGGE params, IMD thresholds, colour rules
-vayu/ingest   TIGGE requests, GRIB -> Zarr (daily rain24, tmax per member)
+vayu/ingest   ECDS TIGGE requests, GRIB -> Zarr (daily rain24, tmax per member)
 vayu/climate  model-climate date windows and quantiles
 vayu/detect   EFI, SOT
 vayu/track    TempestExtremes wrapper (step 6)
@@ -58,7 +67,8 @@ dashboard/    Streamlit forecaster review
 | Piece | State |
 |---|---|
 | EFI/SOT, climate windows, IMD rain/heat rules, colour proposals, reasons, CAP 1.2, conservation, scores | implemented + unit tests |
-| TIGGE fetch, GRIB -> Zarr | written, **not yet run against real TIGGE data** |
+| ECDS fetch, GRIB -> Zarr | written and tested on synthetic GRIB; **not yet run against real ECDS data** |
 | Dashboard | runs on synthetic data |
-| Taluka boundaries | not yet downloaded (`data/boundaries/`) |
+| Taluka boundaries | not yet downloaded: use OpenStreetMap (all 16 Nanded talukas, Marathi names), not GADM |
+| August 2025 replay | needs NOAA GEFS via dynamical.org (NCMRWF has no August 2025) |
 | TempestExtremes tracking, U-Net downscaler, verification report | to do |

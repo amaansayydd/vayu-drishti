@@ -43,11 +43,13 @@ def efi(ensemble: np.ndarray, clim_q: np.ndarray) -> np.ndarray:
     clim_q = np.asarray(clim_q, dtype=float)
     n = clim_q.shape[0]
     p = quantile_levels(n).reshape((n,) + (1,) * (clim_q.ndim - 1))
-    # F_f(p): fraction of members strictly below each climate quantile -> shape (n, ...)
-    below = (ensemble[None, ...] < clim_q[:, None, ...]).mean(axis=1)
+    # F_f(p): fraction of (non-missing) members strictly below each climate quantile -> shape (n, ...)
+    present = ~np.isnan(ensemble)
+    n_present = present.sum(axis=0)
+    below = ((ensemble[None, ...] < clim_q[:, None, ...]) & present[None, ...]).sum(axis=1) / np.maximum(n_present, 1)
     integrand = (p - below) / np.sqrt(p * (1.0 - p))
     out = (2.0 / np.pi) * integrand.sum(axis=0) / n
-    degenerate = np.isclose(clim_q[0], clim_q[-1])
+    degenerate = np.isclose(clim_q[0], clim_q[-1]) | (n_present == 0)
     return np.where(degenerate, np.nan, out)
 
 

@@ -23,5 +23,3 @@ dependencies:
   - tempest-extremes      # rain-system tracking (build step 6)
   - pytest
   - pip
-  - pip:
-      - ecmwf-api-client

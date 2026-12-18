@@ -26,6 +26,9 @@ def propose_rain(
     valid_date: str,
     lead_day: int,
 ) -> tuple[np.ndarray, list[dict[str, Any]]]:
+    # Lagged members end before day 10 (NCMRWF stops at +240 h): use only members present on this day.
+    rain24 = np.asarray(rain24, dtype=float)
+    rain24 = rain24[~np.all(np.isnan(rain24), axis=tuple(range(1, rain24.ndim)))]
     thresholds = cfg["hazards"]["rain_24h_mm"]
     rules = cfg["colour_rules"]["rain"]
     efi_field = efi(rain24, clim_q)

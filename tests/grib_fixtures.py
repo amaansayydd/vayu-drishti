@@ -7,8 +7,10 @@ import eccodes as ec
 NI, NJ = 5, 4
 
 
-def write(path, date, time_h, members, mtype, param, steps, value_fn):
+def write(path, dates, time_h, members, mtype, param, steps, value_fn):
+    path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "wb") as f:
+      for date in dates:
         for n in members:
             for s in steps:
                 h = ec.codes_grib_new_from_samples("regular_ll_sfc_grib1")
@@ -38,13 +40,19 @@ def write(path, date, time_h, members, mtype, param, steps, value_fn):
 
 
 
-def make_case(out: Path, d: str = "2025-08-28", prev: str = "2025-08-27") -> None:
-    out.mkdir(parents=True, exist_ok=True)
+def make_case(raw: Path, origin: str = "ncmrwf") -> None:
+    """Monthly files like vayu.ingest.tigge writes: 00 UTC runs on 19 and 20 Sep 2025, and the
+    12 UTC run of 18 and 19 Sep (lagged members), which stops at +240 h like NCMRWF."""
     tp = lambda n, s: 0.001 * s * (1 + 0.01 * n)      # metres; 1 mm/h scaled per member
     tx = lambda n, s: 300.0 + (s % 24) / 6 + 0.1 * n   # K; daily max at step%24 == 18
-    write(out / f"{d}_00_cf_tp.grib", d, 0, [0], "cf", 228, range(0, 241, 6), tp)
-    write(out / f"{d}_00_pf_tp.grib", d, 0, range(1, 12), "pf", 228, range(0, 241, 6), tp)
-    write(out / f"{d}_lag12_pf_tp.grib", prev, 12, range(1, 12), "pf", 228, range(12, 253, 6), tp)
-    write(out / f"{d}_00_cf_mx2t6.grib", d, 0, [0], "cf", 121, range(6, 241, 6), tx)
-    write(out / f"{d}_00_pf_mx2t6.grib", d, 0, range(1, 12), "pf", 121, range(6, 241, 6), tx)
-    write(out / f"{d}_lag12_pf_mx2t6.grib", prev, 12, range(1, 12), "pf", 121, range(18, 253, 6), tx)
+    d00, d12 = ["2025-09-19", "2025-09-20"], ["2025-09-18", "2025-09-19"]
+    # 20 Sep sits in its own file, as if fetched later for another target date.
+    f = lambda run, var, days, ft: raw / origin / run / var / f"2025-09_{days}_{ft}.grib"  # noqa: E731
+    for days00, days12 in ((d00[:1], d12[:1]), (d00[1:], d12[1:])):
+        tag00, tag12 = f"d{days00[0][-2:]}-{days00[-1][-2:]}", f"d{days12[0][-2:]}-{days12[-1][-2:]}"
+        write(f("00", "tp", tag00, "cf"), days00, 0, [0], "cf", 228, range(0, 241, 6), tp)
+        write(f("00", "tp", tag00, "pf"), days00, 0, range(1, 12), "pf", 228, range(0, 241, 6), tp)
+        write(f("12", "tp", tag12, "pf"), days12, 12, range(1, 12), "pf", 228, range(12, 241, 6), tp)
+        write(f("00", "mx2t6", tag00, "cf"), days00, 0, [0], "cf", 121, range(6, 241, 6), tx)
+        write(f("00", "mx2t6", tag00, "pf"), days00, 0, range(1, 12), "pf", 121, range(6, 241, 6), tx)
+        write(f("12", "mx2t6", tag12, "pf"), days12, 12, range(1, 12), "pf", 121, range(18, 241, 6), tx)

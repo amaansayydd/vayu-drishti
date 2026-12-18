@@ -481,15 +481,6 @@ wheels = [
 ]
 
 [[package]]
-name = "ecmwf-api-client"
-version = "1.7.0"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/49/a6/23179f1fd6226c42c3c7103a265ade7c020e66f45f6068ec4bf66539068a/ecmwf_api_client-1.7.0.tar.gz", hash = "sha256:1971a047c01cc50cfc893f13fdfa710cf56fb872f1c04685b13c6f1d18431164", size = 13069, upload-time = "2026-06-17T13:12:39.688Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/52/c3/2d9bfd9cf6a0866dedd74936633761606c005d4aeee17be2b04764e3f1da/ecmwf_api_client-1.7.0-py3-none-any.whl", hash = "sha256:3648fa1f4cb0d56274e388acaccf5500da260f12126566e0fc0a9538e46f12d1", size = 13543, upload-time = "2026-06-17T13:12:38.383Z" },
-]
-
-[[package]]
 name = "ecmwf-datastores-client"
 version = "0.6.0"
 source = { registry = "https://pypi.org/simple" }
@@ -2098,7 +2089,6 @@ dependencies = [
     { name = "dask" },
     { name = "eccodes" },
     { name = "eccodeslib" },
-    { name = "ecmwf-api-client" },
     { name = "geopandas" },
     { name = "matplotlib" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
@@ -2134,7 +2124,6 @@ requires-dist = [
     { name = "dask", specifier = ">=2024.1" },
     { name = "eccodes", specifier = ">=2.39" },
     { name = "eccodeslib", specifier = ">=2.39" },
-    { name = "ecmwf-api-client", specifier = ">=1.6" },
     { name = "geopandas", specifier = ">=0.14" },
     { name = "imdlib", marker = "extra == 'verify'", specifier = ">=0.1.20" },
     { name = "matplotlib", specifier = ">=3.8" },

@@ -1,9 +1,11 @@
 """Command line: `vayu <command>` (or `python -m vayu.cli <command>`).
 
-  vayu fetch   --date 2025-08-28 [--dry-run]   TIGGE request(s) for one initialisation date
-  vayu event   --name monsoon_2025_aug [--dry-run]   every init date of a configured event
-  vayu convert --date 2025-08-28               GRIB -> data/zarr/neps-g_<date>.zarr
-  vayu climate-dates --date 2025-08-28         list the archive runs for that date's model climate
+  vayu fetch   --date 2025-09-19 [--dry-run]   ECDS TIGGE request(s) for one 00 UTC initialisation date
+  vayu event   --name monsoon_2025_sep [--dry-run]   every init date of a configured event (batched per month)
+  vayu climate --date 2025-09-19 [--dry-run]   fetch the model-climate runs for that date (2020-2024 window)
+  vayu inspect --file data/raw/ncmrwf/00/tp/2025-09_d19-19_pf.grib   members / grid / steps of a downloaded file
+  vayu convert --date 2025-09-19               GRIB -> data/zarr/ncmrwf/<date>.zarr
+  vayu climate-dates --date 2025-09-19         list the archive runs for that date's model climate
   vayu demo-cap                                write a sample CAP 1.2 file from SYNTHETIC data
 """
 
@@ -28,6 +30,8 @@ def main(argv: list[str] | None = None) -> int:
 
     p = sub.add_parser("fetch"); p.add_argument("--date", type=_date, required=True); p.add_argument("--dry-run", action="store_true")
     p = sub.add_parser("event"); p.add_argument("--name", required=True); p.add_argument("--dry-run", action="store_true")
+    p = sub.add_parser("climate"); p.add_argument("--date", type=_date, required=True); p.add_argument("--dry-run", action="store_true")
+    p = sub.add_parser("inspect"); p.add_argument("--file", required=True)
     p = sub.add_parser("convert"); p.add_argument("--date", type=_date, required=True)
     p = sub.add_parser("climate-dates"); p.add_argument("--date", type=_date, required=True)
     sub.add_parser("demo-cap")
@@ -35,22 +39,44 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     cfg = load_config(a.config)
 
-    if a.cmd in ("fetch", "event"):
-        from vayu.ingest.tigge import build_requests, fetch
+    if a.cmd in ("fetch", "event", "climate"):
+        from vayu.ingest.tigge import build_requests, fetch, in_gaps
 
         if a.cmd == "fetch":
             dates = [a.date]
+        elif a.cmd == "climate":
+            from vayu.climate.model_climate import climate_dates, parse_dates
+
+            c = cfg["tigge"]["climate"]
+            dates = climate_dates(a.date, c["years"], c["half_window_days"], parse_dates(c["upgrade_splits"]))
         else:
-            start, end = map(_date, cfg["events"][a.name]["init_dates"])
+            ev = cfg["events"][a.name]
+            if ev.get("source", cfg["tigge"]["origin"]) != cfg["tigge"]["origin"]:
+                print(f"Event {a.name} needs source '{ev['source']}', which is not built yet "
+                      f"({cfg['tigge']['origin']} has no data for these dates).")
+                return 1
+            start, end = map(_date, ev["init_dates"])
             dates = [start + dt.timedelta(days=k) for k in range((end - start).days + 1)]
-        raw = data_path(cfg, "raw")
-        for d in dates:
-            fetch(build_requests(cfg, d, raw), dry_run=a.dry_run)
+        gaps = cfg["tigge"].get("known_gaps", {}).get(cfg["tigge"]["origin"], [])
+        skipped = [d for d in dates if in_gaps(d, gaps)]
+        if skipped:
+            print(f"Skipping {len(skipped)} date(s) in known {cfg['tigge']['origin']} data gaps: "
+                  f"{skipped[0]} .. {skipped[-1]}")
+        reqs = build_requests(cfg, dates, data_path(cfg, "raw"))
+        print(f"{len(reqs)} request(s) for {len(dates) - len(skipped)} init date(s)")
+        fetch(reqs, dry_run=a.dry_run)
+
+    elif a.cmd == "inspect":
+        from pathlib import Path
+
+        from vayu.ingest.grib import inspect
+
+        print(inspect(Path(a.file)))
 
     elif a.cmd == "convert":
         from vayu.ingest.grib import grib_to_zarr
 
-        print(grib_to_zarr(data_path(cfg, "raw"), data_path(cfg, "zarr"), a.date,
+        print(grib_to_zarr(data_path(cfg, "raw"), data_path(cfg, "zarr"), a.date, cfg["tigge"]["origin"],
                            cfg["tigge"]["lagged"]["step_offset_hours"]))
 
     elif a.cmd == "climate-dates":

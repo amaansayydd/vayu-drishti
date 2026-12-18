@@ -11,33 +11,42 @@ area:
   maharashtra: {north: 22.5, west: 72.5, south: 15.5, east: 81.0}
   nanded: {north: 19.9, west: 76.9, south: 18.2, east: 78.3}   # approximate bbox
 
-# Replay events. Dates are forecast initialisation dates to fetch.
+# Replay events. Dates are 00 UTC forecast initialisation dates to fetch ([start, end], inclusive).
+# `source` says which forecast archive can cover the event (see reports/VAYU DRISHTI feasibility options.md).
 events:
-  monsoon_2025_aug:
-    description: "Aug 2025 heavy rain; 14.36 lakh ha damaged in 29 districts, Nanded worst hit (AIR, 5 Sep 2025)"
-    init_dates: ["2025-08-10", "2025-08-31"]   # range [start, end], inclusive
   monsoon_2025_sep:
-    description: "Sep 2025 floods; 68.69 lakh ha crops destroyed (PTI, 7 Oct 2025)"
-    init_dates: ["2025-09-10", "2025-09-30"]
+    description: "19-22 Sep 2025 Marathwada floods; >1.8 million acres of crops damaged in Nanded (DTE citing agri dept)"
+    source: ncmrwf            # NCMRWF has all of September 2025 in TIGGE
+    init_dates: ["2025-09-10", "2025-09-22"]
+  monsoon_2025_aug:
+    description: "16-18 Aug 2025 Mukhed/Mukramabad cloudburst, ~206 mm (CM via NDTV Marathi); Aug: 14.36 lakh ha damaged in 29 districts (AIR)"
+    source: gefs              # NCMRWF has NO August 2025 in TIGGE -> NOAA GEFS (dynamical.org), not built yet
+    init_dates: ["2025-08-07", "2025-08-18"]
 
-# TIGGE / NEPS-G retrieval.
+# TIGGE via the ECMWF Data Store (ECDS, dataset "tigge-forecasts"). The Web API route closed 27 May 2026.
 tigge:
-  origin: dems            # NCMRWF origin code in TIGGE — UNVERIFIED (check the MARS catalogue)
-  grid: "0.125/0.125"     # ~12-14 km; close to NEPS-G native resolution
-  init_time: "00:00:00"
-  perturbed_numbers: "1/to/11"   # 00 UTC perturbed members — UNVERIFIED member numbering
+  origin: ncmrwf          # ECDS name (MARS origin code was "dems")
+  level_type: single_level   # UNVERIFIED exact value: copy from the ECDS form's "Show API request"
+  max_lead_hours: 240     # NCMRWF NEPS-G stops at +240 h
   lagged:
-    enabled: true          # 11 members from the previous day's 12 UTC run — UNVERIFIED availability in TIGGE
-    time: "12:00:00"
+    enabled: true         # previous day's 12 UTC perturbed members (archived as separate runs)
+    time: "12:00"
     step_offset_hours: 12
-  params:
-    tp:     {code: "228228", steps: "0/to/240/by/6"}   # total precipitation, accumulated from step 0
-    mx2t6:  {code: "121",    steps: "6/to/240/by/6"}   # max 2 m temperature in last 6 h
-  # Climate archive: NEPS-G 12 km began 2018. Upgrade split 11 Jun 2020 (GA6.2 -> GA7.2) — UNVERIFIED.
+  variables:              # key = short name used for files; name = ECDS variable name
+    tp:    {name: total_precipitation, first_lead_hour: 0}                          # accumulated from step 0
+    mx2t6: {name: maximum_2_m_temperature_in_the_last_6_hours, first_lead_hour: 6}
+  # Model climate: NEPS-G v3 ran unchanged 11 Jun 2020 - 23 Oct 2025 (TIGGE model-upgrades log),
+  # so 2020-2024 matches the 2025 forecasts. 2018-19 (v2) would be excluded by the upgrade split anyway.
   climate:
-    years: [2018, 2019, 2020, 2021, 2022, 2023, 2024]
+    years: [2020, 2021, 2022, 2023, 2024]
     half_window_days: 15
     upgrade_splits: ["2020-06-11"]
+  # Days with no data in TIGGE (from the ECDS constraints file, 18 Dec 2026). Fetch skips them.
+  known_gaps:
+    ncmrwf:
+      - ["2025-05-17", "2025-06-18"]
+      - ["2025-08-01", "2025-08-31"]
+      - ["2025-10-24", "2026-09-30"]
 
 # Day definition. IMD's rainfall day ends 08:30 IST (03 UTC); with 6-hourly steps from 00 UTC we
 # can only approximate with 00-00 UTC days. Flag this in any verification report.
@@ -45,7 +54,7 @@ day_boundary_utc_hour: 0
 
 # Hazard thresholds.
 hazards:
-  rain_24h_mm:          # IMD rainfall categories — verify against IMD's current terminology document
+  rain_24h_mm:          # IMD station categories — UNVERIFIED against IMD's terminology doc; applied here to grid-cell means
     heavy: 64.5
     very_heavy: 115.6
     extremely_heavy: 204.5
@@ -84,4 +93,7 @@ paths:
   zarr: data/zarr
   climate: data/climate
   outputs: data/outputs
-  boundaries: data/boundaries/maharashtra_talukas.gpkg   # Census 2011 sub-districts (e.g. DataMeet); check licence
+  # Taluka polygons from OpenStreetMap (all 16 Nanded talukas, Marathi names; ODbL — show attribution,
+  # and any cleaned file we publish must stay ODbL). geoBoundaries ADM3 (ODbL) as cross-check.
+  # Do NOT use GADM (8 of 16 talukas, misspelt, redistribution forbidden).
+  boundaries: data/boundaries/nanded_talukas_osm.gpkg

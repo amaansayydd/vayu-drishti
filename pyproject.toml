@@ -19,8 +19,7 @@ dependencies = [
     "geopandas>=0.14",
     "regionmask>=0.12",
     "streamlit>=1.38",
-    "ecmwf-api-client>=1.6",
-    "cdsapi>=0.7",
+    "cdsapi>=0.7",          # ECDS (TIGGE) and Copernicus CDS (ERA5) both use the CDS-API client
 ]
 
 [project.optional-dependencies]

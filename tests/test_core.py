@@ -11,7 +11,7 @@ from vayu.alert.reasons import Proposal, reason
 from vayu.climate.model_climate import climate_dates
 from vayu.config import load_config
 from vayu.detect.efi import climate_quantiles, efi, sot
-from vayu.ingest.tigge import build_requests, shift_steps
+from vayu.ingest.tigge import build_requests
 from vayu.sharpen.baselines import bicubic, block_mean, conservation_error, conserve
 from vayu.verify.scores import crps_ensemble, fss, pod_far
 
@@ -128,14 +128,31 @@ def test_scores():
     assert crps_ensemble(np.zeros((10, 3)), np.zeros(3)).tolist() == [0.0, 0.0, 0.0]
 
 
-# ---------- TIGGE requests ----------
-def test_tigge_requests(tmp_path):
-    assert shift_steps("0/to/240/by/6", 12) == "12/to/252/by/6"
-    reqs = build_requests(CFG, dt.date(2025, 8, 28), tmp_path)
-    assert len(reqs) == 6  # 2 params x (cf, pf, lagged pf)
-    lag = [r for r in reqs if "lag12" in r["target"]]
-    assert all(r["date"] == "2025-08-27" and r["time"] == "12:00:00" for r in lag)
-    assert all(r["area"] == "22.5/72.5/15.5/81.0" for r in reqs)
+# ---------- TIGGE (ECDS) requests ----------
+def test_ecds_requests(tmp_path):
+    reqs = build_requests(CFG, [dt.date(2025, 9, 19), dt.date(2025, 9, 1)], tmp_path)
+    # 00 UTC: 2 vars x (cf, pf) = 4; lagged 12 UTC: only 18 Sep (31 Aug is in the Aug-2025 gap) -> 2 vars x pf = 2
+    assert len(reqs) == 6
+    for target, r in reqs:
+        assert r["origin"] == "ncmrwf" and r["area"] == [22.5, 72.5, 15.5, 81.0]
+        assert "grid" not in r and "number" not in r
+        assert int(r["leadtime_hour"][-1]) <= 240
+    lag_tp = [r for t, r in reqs if r["time"] == ["12:00"] and r["variable"] == ["total_precipitation"]]
+    assert lag_tp[0]["day"] == ["18"] and lag_tp[0]["leadtime_hour"][0] == "12"
+    zero = [(t, r) for t, r in reqs if r["time"] == ["00:00"] and r["variable"] == ["total_precipitation"]]
+    assert zero[0][1]["day"] == ["01", "19"]
+    assert zero[0][0].name == "2025-09_d01-19x2_cf.grib"   # day range in the name: no collisions within a month
+
+
+def test_ecds_skips_known_gaps(tmp_path):
+    assert build_requests(CFG, [dt.date(2025, 8, 17)], tmp_path) == []
+
+
+def test_efi_ignores_missing_members():
+    q = climate_quantiles(RNG.normal(size=(5000, 2)))
+    ens = np.full((23, 2), 100.0)
+    ens[12:] = np.nan
+    assert np.all(efi(ens, q) > 0.95)
 
 
 # ---------- end-to-end synthetic ----------

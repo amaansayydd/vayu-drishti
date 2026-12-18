@@ -31,6 +31,27 @@ Anything marked **UNVERIFIED** was flagged as unconfirmed in the chat. Check it 
   - Check against IMD's district warnings and the published loss reports (Aug 2025: 14.36 lakh ha across 29 districts; Nanded worst hit).
 - **Taluka boundaries:** Census 2011 sub-district shapefiles (for example from DataMeet). Check the licence.
 
+### Corrections from the feasibility research (18 Dec 2026) — these override sections 1–9 below
+
+Full details and sources: [reports/VAYU DRISHTI feasibility options.md](reports/VAYU%20DRISHTI%20feasibility%20options.md).
+
+- **TIGGE access moved.** The ecmwf-api-client (Web API) route closed on 27 May 2026. TIGGE now comes from the ECMWF Data Store (ECDS, `tigge-forecasts`) via `cdsapi`, with `origin: ncmrwf`. There are no `grid` or `number` keys; the native grid is 0.18° lon × 0.12° lat.
+- **NCMRWF has gaps in 2025.** There is no August 2025, nothing from about 17 May to 18 Jun 2025, and nothing from 24 Oct 2025 to 30 Sep 2026.
+  - **Main replay:** the 19–22 Sep 2025 Marathwada floods.
+  - **August Mukhed cloudburst (16–18 Aug):** needs NOAA GEFS via dynamical.org, scored against GEFS's own climate. Not built yet.
+- **Model climate:** NEPS-G v3, 2020–2024. It is the same model version as the 2025 forecasts (11 Jun 2020 – 23 Oct 2025). Rain, Tmax, MSLP and 10 m wind are present in every year.
+- **Members:**
+  - NCMRWF stops at +240 h, so the lagged 12 UTC members can't cover day 10. Day 10 has only the 00 UTC members.
+  - The member count isn't confirmed: the metadata says 11 + control, the ECDS cost estimate implies 13. Check with `vayu inspect` on the first file.
+- **Licences:** NCMRWF and IMD data in TIGGE are CC BY-NC 4.0 (non-commercial). ECMWF and NCEP data are CC BY 4.0. A paid government work order may count as commercial use. TIGGE's 48 h delay also rules it out for a live 2027 pilot.
+- **Boundaries:** use OpenStreetMap, which has all 16 Nanded talukas with Marathi names (ODbL). Cross-check against geoBoundaries ADM3. Avoid GADM (only 8 talukas, misspelt, no redistribution). DataMeet's `maps` repo has no taluka layer.
+- **Ground truth:**
+  - IMD final gridded data for 2025 isn't out yet. Use `imdlib` real-time data, labelled as provisional, plus IMERG Final.
+  - Maharashtra's Maharain (Mahavedh) network has 2,335 stations at revenue-circle level, with no bulk download. Hand-collect readings for the key event days.
+  - There is no public archive of IMD's 2025 district warnings. Reconstruct it from IMD's daily press-release PDFs and news reports.
+- **Mithuna-ENS (MFS-ENS)** is 22 + 1 members in TIGGE (since 1 Oct 2026), not 44.
+- **Competition:** this is the Seva First **Maharashtra Zone** edition, which has 10 sectors. Submissions closed on 30 Nov 2026. Winners get a government work order of up to ₹10 lakh. The finale includes live demos.
+
 ---
 
 ## 1. What we are building, in one paragraph
