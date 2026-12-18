@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ipynb_checkpoints/
+.DS_Store
+
+# Data is research-licensed (TIGGE, ERA5, IMDAA): never commit it.
+data/**
+!data/**/
+!data/**/.gitkeep
+
+# Credentials
+.ecmwfapirc
+.cdsapirc
+.env

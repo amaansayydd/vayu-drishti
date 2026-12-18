@@ -1,0 +1,27 @@
+# Alternative to uv, for teammates who want TempestExtremes (conda-forge only).
+#   micromamba env create -f environment.yml && micromamba activate vayu
+#   pip install -e ".[dev]"
+name: vayu
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - numpy
+  - scipy
+  - pandas
+  - xarray
+  - zarr>=3
+  - dask
+  - cfgrib
+  - eccodes
+  - pyyaml
+  - matplotlib
+  - geopandas
+  - regionmask
+  - streamlit
+  - cdsapi
+  - tempest-extremes      # rain-system tracking (build step 6)
+  - pytest
+  - pip
+  - pip:
+      - ecmwf-api-client

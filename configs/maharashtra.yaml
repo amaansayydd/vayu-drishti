@@ -1,0 +1,87 @@
+# VAYU-DRISHTI — Seva First (Maharashtra) prototype configuration.
+# Values tagged UNVERIFIED come from the planning chat and must be confirmed before relying on them.
+
+project:
+  name: VAYU-DRISHTI
+  team: Vimarsha
+  pilot_district: Nanded
+
+# Area crop requested server-side from TIGGE (N/W/S/E), degrees.
+area:
+  maharashtra: {north: 22.5, west: 72.5, south: 15.5, east: 81.0}
+  nanded: {north: 19.9, west: 76.9, south: 18.2, east: 78.3}   # approximate bbox
+
+# Replay events. Dates are forecast initialisation dates to fetch.
+events:
+  monsoon_2025_aug:
+    description: "Aug 2025 heavy rain; 14.36 lakh ha damaged in 29 districts, Nanded worst hit (AIR, 5 Sep 2025)"
+    init_dates: ["2025-08-10", "2025-08-31"]   # range [start, end], inclusive
+  monsoon_2025_sep:
+    description: "Sep 2025 floods; 68.69 lakh ha crops destroyed (PTI, 7 Oct 2025)"
+    init_dates: ["2025-09-10", "2025-09-30"]
+
+# TIGGE / NEPS-G retrieval.
+tigge:
+  origin: dems            # NCMRWF origin code in TIGGE — UNVERIFIED (check the MARS catalogue)
+  grid: "0.125/0.125"     # ~12-14 km; close to NEPS-G native resolution
+  init_time: "00:00:00"
+  perturbed_numbers: "1/to/11"   # 00 UTC perturbed members — UNVERIFIED member numbering
+  lagged:
+    enabled: true          # 11 members from the previous day's 12 UTC run — UNVERIFIED availability in TIGGE
+    time: "12:00:00"
+    step_offset_hours: 12
+  params:
+    tp:     {code: "228228", steps: "0/to/240/by/6"}   # total precipitation, accumulated from step 0
+    mx2t6:  {code: "121",    steps: "6/to/240/by/6"}   # max 2 m temperature in last 6 h
+  # Climate archive: NEPS-G 12 km began 2018. Upgrade split 11 Jun 2020 (GA6.2 -> GA7.2) — UNVERIFIED.
+  climate:
+    years: [2018, 2019, 2020, 2021, 2022, 2023, 2024]
+    half_window_days: 15
+    upgrade_splits: ["2020-06-11"]
+
+# Day definition. IMD's rainfall day ends 08:30 IST (03 UTC); with 6-hourly steps from 00 UTC we
+# can only approximate with 00-00 UTC days. Flag this in any verification report.
+day_boundary_utc_hour: 0
+
+# Hazard thresholds.
+hazards:
+  rain_24h_mm:          # IMD rainfall categories — verify against IMD's current terminology document
+    heavy: 64.5
+    very_heavy: 115.6
+    extremely_heavy: 204.5
+  heatwave:             # IMD heatwave criteria (plains) — applied inside each member
+    min_tmax_c: 40.0
+    departure_c: 4.5
+    severe_departure_c: 6.5
+    absolute_c: 45.0
+    severe_absolute_c: 47.0
+    consecutive_days: 2
+    min_cells_per_unit: 2   # stands in for "two or more stations in a subdivision"
+
+# Colour proposals from member probabilities.
+# PLACEHOLDERS: IMD forecasters are meant to set these from reliability/ROC curves on the replay.
+colour_rules:
+  rain:
+    red:    {category: extremely_heavy, min_prob: 0.5}
+    orange: {category: very_heavy,      min_prob: 0.5}
+    yellow: {category: heavy,           min_prob: 0.5}
+  heat:
+    red:    {category: severe_heatwave, min_prob: 0.5}
+    orange: {category: heatwave,        min_prob: 0.5}
+    yellow: {category: heatwave,        min_prob: 0.3}
+
+# EFI percentiles: midpoints 0.5..99.5 (see vayu.detect.efi).
+efi:
+  n_quantiles: 100
+
+cap:
+  sender: "vayu-drishti@prototype.invalid"   # placeholder; never send as Actual
+  status: Test                                # prototype runs in shadow mode: never "Actual"
+  languages: [en-IN, mr-IN]
+
+paths:
+  raw: data/raw
+  zarr: data/zarr
+  climate: data/climate
+  outputs: data/outputs
+  boundaries: data/boundaries/maharashtra_talukas.gpkg   # Census 2011 sub-districts (e.g. DataMeet); check licence

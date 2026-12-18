@@ -1,0 +1,43 @@
+[project]
+name = "vayu-drishti"
+version = "0.1.0"
+description = "VAYU-DRISHTI: post-processing layer on NCMRWF NEPS-G for taluka-level extreme-weather warnings (Seva First, Maharashtra prototype)"
+readme = "README.md"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    "numpy>=1.26",
+    "scipy>=1.11",
+    "pandas>=2.1",
+    "xarray>=2024.1",
+    "zarr>=3.0",
+    "dask>=2024.1",
+    "cfgrib>=0.9.14",
+    "eccodes>=2.39",
+    "eccodeslib>=2.39",     # binary ecCodes library wheel, so no Homebrew/system install is needed
+    "pyyaml>=6.0",
+    "matplotlib>=3.8",
+    "geopandas>=0.14",
+    "regionmask>=0.12",
+    "streamlit>=1.38",
+    "ecmwf-api-client>=1.6",
+    "cdsapi>=0.7",
+]
+
+[project.optional-dependencies]
+# Small CPU U-Net downscaler (step 7 of the build order). Not needed until then.
+ml = ["torch>=2.3"]
+verify = ["imdlib>=0.1.20", "xskillscore>=0.0.26"]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+vayu = "vayu.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["vayu"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
