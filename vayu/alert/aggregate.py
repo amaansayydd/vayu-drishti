@@ -33,6 +33,34 @@ def unit_masks_3d(gdf, lon: np.ndarray, lat: np.ndarray) -> np.ndarray:
     return out
 
 
+def area_weights(gdf, lon: np.ndarray, lat: np.ndarray) -> np.ndarray:
+    """(unit, lat, lon) weights = share of each unit's area lying in each grid cell (rows sum to 1).
+
+    For coarse grids such as IMD's 0.25° (~730 km² cells, larger than most talukas), where counting
+    cell centres would leave units with zero or one cell. Assumes a regular lat/lon grid; areas use a
+    cos(latitude) correction, which is plenty at taluka scale.
+    """
+    from shapely.geometry import box
+
+    lon, lat = np.asarray(lon, float), np.asarray(lat, float)
+    dlon, dlat = abs(lon[1] - lon[0]), abs(lat[1] - lat[0])
+    out = np.zeros((len(gdf), lat.size, lon.size))
+    for u, geom in enumerate(gdf.geometry):
+        w, s, e, n = geom.bounds
+        ii = np.where((lat + dlat / 2 > s) & (lat - dlat / 2 < n))[0]
+        jj = np.where((lon + dlon / 2 > w) & (lon - dlon / 2 < e))[0]
+        for i in ii:
+            for j in jj:
+                cell = box(lon[j] - dlon / 2, lat[i] - dlat / 2, lon[j] + dlon / 2, lat[i] + dlat / 2)
+                a = geom.intersection(cell).area
+                if a > 0:
+                    out[u, i, j] = a * np.cos(np.deg2rad(lat[i]))
+        total = out[u].sum()
+        if total > 0:
+            out[u] /= total
+    return out
+
+
 def _cells(mask: np.ndarray, u: int) -> np.ndarray:
     return mask[u] if mask.ndim == 3 else (mask == u)
 

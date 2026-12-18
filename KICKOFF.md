@@ -49,6 +49,8 @@ Full details and sources: [reports/VAYU DRISHTI feasibility options.md](reports/
   - IMD final gridded data for 2025 isn't out yet. Use `imdlib` real-time data, labelled as provisional, plus IMERG Final.
   - Maharashtra's Maharain (Mahavedh) network has 2,335 stations at revenue-circle level, with no bulk download. Hand-collect readings for the key event days.
   - There is no public archive of IMD's 2025 district warnings. Reconstruct it from IMD's daily press-release PDFs and news reports.
+- **IMD rainfall check (18 Dec):** IMD's real-time provisional grid for Jun–Sep 2025 shows that Nanded's heaviest rain fell in **August**: 15–18 Aug, and 28–29 Aug, when the district averaged 125 mm and Loha 201 mm. The 19–22 Sep "Marathwada floods" were modest in Nanded, with no taluka above about 51 mm/day; the bigger September days there were 27–28 Sep.
+  - **Effect on the plan:** the GEFS August replay matters more than expected. The NCMRWF September window is now 12–27 Sep.
 - **Mithuna-ENS (MFS-ENS)** is 22 + 1 members in TIGGE (since 1 Oct 2026), not 44.
 - **Competition:** this is the Seva First **Maharashtra Zone** edition, which has 10 sectors. Submissions closed on 30 Nov 2026. Winners get a government work order of up to ₹10 lakh. The finale includes live demos.
 

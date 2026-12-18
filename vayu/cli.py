@@ -7,6 +7,7 @@
   vayu convert --date 2025-09-19               GRIB -> data/zarr/ncmrwf/<date>.zarr
   vayu climate-dates --date 2025-09-19         list the archive runs for that date's model climate
   vayu boundaries                              build + validate Nanded taluka polygons from OpenStreetMap
+  vayu obs-rain --start 2025-06-01 --end 2025-09-30   IMD real-time (provisional) rain + per-taluka series
   vayu demo-cap                                write a sample CAP 1.2 file from SYNTHETIC data
 """
 
@@ -36,6 +37,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("convert"); p.add_argument("--date", type=_date, required=True)
     p = sub.add_parser("climate-dates"); p.add_argument("--date", type=_date, required=True)
     sub.add_parser("boundaries")
+    p = sub.add_parser("obs-rain"); p.add_argument("--start", required=True); p.add_argument("--end", required=True)
     sub.add_parser("demo-cap")
 
     a = ap.parse_args(argv)
@@ -102,6 +104,24 @@ def main(argv: list[str] | None = None) -> int:
         print(talukas[["name", "name_osm", "name_mr", "area_km2", "osm_id"]].to_string(index=False))
         print(json.dumps(report, ensure_ascii=False, indent=2))
         print(f"wrote {out}")
+
+    elif a.cmd == "obs-rain":
+        from vayu.boundaries import load
+        from vayu.verify.imd_obs import build as build_obs, taluka_series
+
+        obs_dir = data_path(cfg, "obs")
+        res = build_obs(cfg, a.start, a.end, obs_dir)
+        print(f"IMD real-time rain: {res['days_ok']} day(s) downloaded, {len(res['days_missing'])} missing"
+              + (f": {', '.join(res['days_missing'])}" if res["days_missing"] else ""))
+        print(f"wrote {res['netcdf']}  (PROVISIONAL data)")
+        bpath = data_path(cfg, "boundaries")
+        if bpath.exists():
+            df = taluka_series(res["rain"], load(bpath))
+            csv = obs_dir / f"imd_rain_talukas_{a.start}_{a.end}.csv"
+            df.to_csv(csv, index=False)
+            print(f"wrote {csv}")
+        else:
+            print("Taluka series skipped: run `vayu boundaries` first.")
 
     elif a.cmd == "demo-cap":
         from vayu.alert.cap import build_alert

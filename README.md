@@ -10,6 +10,7 @@ feasible with laptops and free data: [reports/VAYU DRISHTI feasibility options.m
 ```bash
 uv sync --extra dev
 uv run vayu boundaries                     # Nanded's 16 talukas from OpenStreetMap -> data/boundaries/
+uv run vayu obs-rain --start 2025-06-01 --end 2025-09-30   # IMD real-time rain (provisional) per taluka
 uv run pytest
 uv run streamlit run dashboard/app.py      # synthetic forecast on the real talukas until replays exist
 ```
@@ -72,5 +73,6 @@ dashboard/    Streamlit forecaster review
 | ECDS fetch, GRIB -> Zarr | written and tested on synthetic GRIB; **not yet run against real ECDS data** |
 | Dashboard | runs on synthetic data |
 | Taluka boundaries | `vayu boundaries`: 16 Nanded talukas from OSM with Marathi names, validated against the Collector's list (100 % district coverage, no overlaps) |
-| August 2025 replay | needs NOAA GEFS via dynamical.org (NCMRWF has no August 2025) |
+| IMD rainfall (truth) | `vayu obs-rain`: Jun–Sep 2025 real-time 0.25° grid, all 122 days, area-weighted per taluka. **Provisional**; the IMD date convention is still to confirm |
+| August 2025 replay | needs NOAA GEFS via dynamical.org (NCMRWF has no August 2025). IMD shows August holds the season's biggest Nanded rain (15–18 and 28–29 Aug) |
 | TempestExtremes tracking, U-Net downscaler, verification report | to do |

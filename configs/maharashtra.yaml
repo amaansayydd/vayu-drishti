@@ -15,13 +15,19 @@ area:
 # `source` says which forecast archive can cover the event (see reports/VAYU DRISHTI feasibility options.md).
 events:
   monsoon_2025_sep:
-    description: "19-22 Sep 2025 Marathwada floods; >1.8 million acres of crops damaged in Nanded (DTE citing agri dept)"
+    description: >-
+      Mid/late Sep 2025. In Nanded, IMD real-time (provisional) area means peak 15-16 Sep (Degloor 55,
+      Himayatnagar 52 mm) and 27-28 Sep (Loha 82, Nanded 73 mm); 19-22 Sep (the news "Marathwada floods")
+      stays below ~51 mm/day per Nanded taluka.
     source: ncmrwf            # NCMRWF has all of September 2025 in TIGGE
-    init_dates: ["2025-09-10", "2025-09-22"]
+    init_dates: ["2025-09-12", "2025-09-27"]
   monsoon_2025_aug:
-    description: "16-18 Aug 2025 Mukhed/Mukramabad cloudburst, ~206 mm (CM via NDTV Marathi); Aug: 14.36 lakh ha damaged in 29 districts (AIR)"
+    description: >-
+      Season's heaviest Nanded rain. 15-18 Aug incl. the Mukhed/Mukramabad cloudburst (~206 mm reported;
+      IMD grid: Mudkhed 119 mm on 15 Aug, Hadgaon 119 / Kinwat 114 mm on 17 Aug) and 28-29 Aug (IMD grid
+      district mean 125 mm on 29 Aug; Loha 201, Kandhar 184, Umari 180 mm; wettest cell 252 mm).
     source: gefs              # NCMRWF has NO August 2025 in TIGGE -> NOAA GEFS (dynamical.org), not built yet
-    init_dates: ["2025-08-07", "2025-08-18"]
+    init_dates: ["2025-08-07", "2025-08-28"]
 
 # TIGGE via the ECMWF Data Store (ECDS, dataset "tigge-forecasts"). The Web API route closed 27 May 2026.
 tigge:
@@ -93,6 +99,7 @@ paths:
   zarr: data/zarr
   climate: data/climate
   outputs: data/outputs
+  obs: data/obs            # observations (IMD real-time rain, later IMERG)
   # Taluka polygons from OpenStreetMap (all 16 Nanded talukas, Marathi names; ODbL — show attribution,
   # and any cleaned file we publish must stay ODbL). geoBoundaries ADM3 (ODbL) as cross-check.
   # Do NOT use GADM (8 of 16 talukas, misspelt, redistribution forbidden).
