@@ -2,7 +2,8 @@
 
   vayu fetch   --date 2025-09-19 [--dry-run]   ECDS TIGGE request(s) for one 00 UTC initialisation date
   vayu event   --name monsoon_2025_sep [--dry-run]   every init date of a configured event (batched per month)
-  vayu climate --date 2025-09-19 [--dry-run]   fetch the model-climate runs for that date (2020-2024 window)
+  vayu climate --date 2025-09-19 [--dry-run] [--source gefs]   fetch the model-climate runs for that date
+  vayu event   --name monsoon_2025_aug         GEFS events (source: gefs) download straight to Zarr
   vayu inspect --file data/raw/ncmrwf/00/tp/2025-09_d19-19_pf.grib   members / grid / steps of a downloaded file
   vayu convert --date 2025-09-19               GRIB -> data/zarr/ncmrwf/<date>.zarr
   vayu climate-dates --date 2025-09-19         list the archive runs for that date's model climate
@@ -33,6 +34,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("fetch"); p.add_argument("--date", type=_date, required=True); p.add_argument("--dry-run", action="store_true")
     p = sub.add_parser("event"); p.add_argument("--name", required=True); p.add_argument("--dry-run", action="store_true")
     p = sub.add_parser("climate"); p.add_argument("--date", type=_date, required=True); p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--source", default=None, help="ncmrwf (default, TIGGE) or gefs")
     p = sub.add_parser("inspect"); p.add_argument("--file", required=True)
     p = sub.add_parser("convert"); p.add_argument("--date", type=_date, required=True)
     p = sub.add_parser("climate-dates"); p.add_argument("--date", type=_date, required=True)
@@ -42,6 +44,28 @@ def main(argv: list[str] | None = None) -> int:
 
     a = ap.parse_args(argv)
     cfg = load_config(a.config)
+
+    gefs_event = a.cmd == "event" and cfg["events"][a.name].get("source") == "gefs"
+    gefs_climate = a.cmd == "climate" and a.source == "gefs"
+    if gefs_event or gefs_climate:
+        from vayu.ingest.gefs import gefs_to_zarr
+
+        if gefs_event:
+            start, end = map(_date, cfg["events"][a.name]["init_dates"])
+            dates = [start + dt.timedelta(days=k) for k in range((end - start).days + 1)]
+        else:
+            from vayu.climate.model_climate import climate_dates, parse_dates
+
+            c = cfg["gefs"]["climate"]
+            dates = climate_dates(a.date, c["years"], c["half_window_days"], parse_dates(c["upgrade_splits"]))
+        print(f"GEFS: {len(dates)} init date(s), {dates[0]} .. {dates[-1]}")
+        if a.dry_run:
+            return 0
+        zarr_dir = data_path(cfg, "zarr")
+        for i, d in enumerate(dates, 1):
+            path = gefs_to_zarr(cfg, d, zarr_dir)
+            print(f"  [{i}/{len(dates)}] {path}", flush=True)
+        return 0
 
     if a.cmd in ("fetch", "event", "climate"):
         from vayu.ingest.tigge import build_requests, fetch, in_gaps

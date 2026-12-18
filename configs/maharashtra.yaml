@@ -54,6 +54,18 @@ tigge:
       - ["2025-08-01", "2025-08-31"]
       - ["2025-10-24", "2026-09-30"]
 
+# NOAA GEFS v12 from dynamical.org (public Icechunk/Zarr, CC BY 4.0) — covers August 2025.
+gefs:
+  store_url: https://dynamical-noaa-gefs.s3.us-west-2.amazonaws.com/noaa-gefs-forecast-35-day/v0.2.0.icechunk
+  area: maharashtra
+  max_lead_hours: 240       # 10 days, same horizon as NCMRWF
+  # Model climate: GEFS v12 operational runs in this store start 2020-10-01, so 2021-2024 give full
+  # monsoon seasons from the same model version as the 2025 forecasts.
+  climate:
+    years: [2021, 2022, 2023, 2024]
+    half_window_days: 15
+    upgrade_splits: []
+
 # Day definition. IMD's rainfall day ends 08:30 IST (03 UTC); with 6-hourly steps from 00 UTC we
 # can only approximate with 00-00 UTC days. Flag this in any verification report.
 day_boundary_utc_hour: 0

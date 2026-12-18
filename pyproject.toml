@@ -3,7 +3,7 @@ name = "vayu-drishti"
 version = "0.1.0"
 description = "VAYU-DRISHTI: post-processing layer on NCMRWF NEPS-G for taluka-level extreme-weather warnings (Seva First, Maharashtra prototype)"
 readme = "README.md"
-requires-python = ">=3.11,<3.13"
+requires-python = ">=3.12,<3.14"
 dependencies = [
     "numpy>=1.26",
     "scipy>=1.11",
@@ -20,6 +20,7 @@ dependencies = [
     "regionmask>=0.12",
     "streamlit>=1.38",
     "cdsapi>=0.7",          # ECDS (TIGGE) and Copernicus CDS (ERA5) both use the CDS-API client
+    "icechunk>=2",
 ]
 
 [project.optional-dependencies]

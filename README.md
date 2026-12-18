@@ -44,6 +44,15 @@ uv run vayu climate --date 2025-09-19 --dry-run # model-climate runs (2020–202
 uv run vayu demo-cap                            # sample CAP 1.2 file (synthetic)
 ```
 
+August 2025 uses NOAA GEFS instead (public, CC BY 4.0, attribute "NOAA GEFS via dynamical.org"):
+
+```bash
+uv run vayu event --name monsoon_2025_aug                 # 22 runs -> data/zarr/gefs/<date>.zarr
+uv run vayu climate --date 2025-08-28 --source gefs       # GEFS 2021-2024 runs for its model climate
+```
+
+Never score a GEFS forecast against NCMRWF's climate, or the other way round.
+
 Before the bulk climate download, use `inspect` on the first file to confirm: the perturbed members
 (metadata says 11 + control; ECDS cost estimate implies 13 per field), the grid (expected native
 0.18° lon × 0.12° lat), and that `level_type: single_level` in the config was accepted. If ECDS rejects
@@ -74,5 +83,5 @@ dashboard/    Streamlit forecaster review
 | Dashboard | runs on synthetic data |
 | Taluka boundaries | `vayu boundaries`: 16 Nanded talukas from OSM with Marathi names, validated against the Collector's list (100 % district coverage, no overlaps) |
 | IMD rainfall (truth) | `vayu obs-rain`: Jun–Sep 2025 real-time 0.25° grid, all 122 days, area-weighted per taluka. **Provisional**; the IMD date convention is still to confirm |
-| August 2025 replay | needs NOAA GEFS via dynamical.org (NCMRWF has no August 2025). IMD shows August holds the season's biggest Nanded rain (15–18 and 28–29 Aug) |
+| August 2025 replay (GEFS) | `vayu event --name monsoon_2025_aug`: 22 GEFS runs (7–28 Aug, 31 members, 10 days) from dynamical.org, no login, ~4 min. GEFS model climate (`vayu climate --source gefs`) not downloaded yet |
 | TempestExtremes tracking, U-Net downscaler, verification report | to do |
