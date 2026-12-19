@@ -26,6 +26,21 @@ def _date(s: str) -> dt.date:
     return dt.date.fromisoformat(s)
 
 
+def _climate_dates_for(a, cfg, c) -> list[dt.date]:
+    """Model-climate init dates for --date, or the union over all init dates of --event."""
+    from vayu.climate.model_climate import climate_dates, parse_dates
+
+    if a.date:
+        targets = [a.date]
+    else:
+        start, end = map(_date, cfg["events"][a.event]["init_dates"])
+        targets = [start + dt.timedelta(days=k) for k in range((end - start).days + 1)]
+    out: set[dt.date] = set()
+    for t in targets:
+        out.update(climate_dates(t, c["years"], c["half_window_days"], parse_dates(c["upgrade_splits"])))
+    return sorted(out)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="vayu")
     ap.add_argument("--config", default=None)
@@ -33,7 +48,10 @@ def main(argv: list[str] | None = None) -> int:
 
     p = sub.add_parser("fetch"); p.add_argument("--date", type=_date, required=True); p.add_argument("--dry-run", action="store_true")
     p = sub.add_parser("event"); p.add_argument("--name", required=True); p.add_argument("--dry-run", action="store_true")
-    p = sub.add_parser("climate"); p.add_argument("--date", type=_date, required=True); p.add_argument("--dry-run", action="store_true")
+    p = sub.add_parser("climate"); p.add_argument("--dry-run", action="store_true")
+    g = p.add_mutually_exclusive_group(required=True)
+    g.add_argument("--date", type=_date, help="one forecast init date to build the climate for")
+    g.add_argument("--event", help="every init date of a configured event (union of their climate windows)")
     p.add_argument("--source", default=None, help="ncmrwf (default, TIGGE) or gefs")
     p = sub.add_parser("inspect"); p.add_argument("--file", required=True)
     p = sub.add_parser("convert"); p.add_argument("--date", type=_date, required=True)
@@ -56,8 +74,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             from vayu.climate.model_climate import climate_dates, parse_dates
 
-            c = cfg["gefs"]["climate"]
-            dates = climate_dates(a.date, c["years"], c["half_window_days"], parse_dates(c["upgrade_splits"]))
+            dates = _climate_dates_for(a, cfg, cfg["gefs"]["climate"])
         print(f"GEFS: {len(dates)} init date(s), {dates[0]} .. {dates[-1]}")
         if a.dry_run:
             return 0
@@ -75,8 +92,7 @@ def main(argv: list[str] | None = None) -> int:
         elif a.cmd == "climate":
             from vayu.climate.model_climate import climate_dates, parse_dates
 
-            c = cfg["tigge"]["climate"]
-            dates = climate_dates(a.date, c["years"], c["half_window_days"], parse_dates(c["upgrade_splits"]))
+            dates = _climate_dates_for(a, cfg, cfg["tigge"]["climate"])
         else:
             ev = cfg["events"][a.name]
             if ev.get("source", cfg["tigge"]["origin"]) != cfg["tigge"]["origin"]:
