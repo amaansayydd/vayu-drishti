@@ -66,8 +66,6 @@ def main(argv: list[str] | None = None) -> int:
     gefs_event = a.cmd == "event" and cfg["events"][a.name].get("source") == "gefs"
     gefs_climate = a.cmd == "climate" and a.source == "gefs"
     if gefs_event or gefs_climate:
-        from vayu.ingest.gefs import gefs_to_zarr
-
         if gefs_event:
             start, end = map(_date, cfg["events"][a.name]["init_dates"])
             dates = [start + dt.timedelta(days=k) for k in range((end - start).days + 1)]
@@ -78,10 +76,14 @@ def main(argv: list[str] | None = None) -> int:
         print(f"GEFS: {len(dates)} init date(s), {dates[0]} .. {dates[-1]}")
         if a.dry_run:
             return 0
-        zarr_dir = data_path(cfg, "zarr")
-        for i, d in enumerate(dates, 1):
-            path = gefs_to_zarr(cfg, d, zarr_dir)
-            print(f"  [{i}/{len(dates)}] {path}", flush=True)
+        from vayu.ingest.gefs import download_many
+
+        failed = download_many(cfg, dates, data_path(cfg, "zarr"), log=lambda m: print(m, flush=True))
+        if failed:
+            print(f"{len(failed)} date(s) failed: {', '.join(d.isoformat() for d in failed)}. "
+                  "Run the same command again to retry them; finished dates are skipped.")
+            return 1
+        print("All dates downloaded.")
         return 0
 
     if a.cmd in ("fetch", "event", "climate"):

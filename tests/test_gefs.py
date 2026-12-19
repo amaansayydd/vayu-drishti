@@ -36,3 +36,28 @@ def test_daily_rain_and_tmax_from_gefs_rates():
 def test_daily_stops_when_leads_run_out():
     out = to_daily(_fake().sel(lead_time=slice(None, pd.Timedelta(hours=100))))
     assert out.sizes["lead_day"] == 4
+
+
+def test_download_many_retries_skips_and_reports(monkeypatch, tmp_path):
+    import datetime as dt
+
+    import vayu.ingest.gefs as g
+
+    calls = {}
+
+    def fake(cfg, d, zarr_dir):
+        calls[d] = calls.get(d, 0) + 1
+        if d.day == 1 and calls[d] < 3:
+            raise OSError("Can't assign requested address")   # network drop, recovers on attempt 3
+        if d.day == 2:
+            raise KeyError("GEFS has no 00 UTC run")              # missing date: no retries
+        if d.day == 3:
+            raise OSError("down for good")
+        return tmp_path / f"{d}.zarr"
+
+    monkeypatch.setattr(g, "gefs_to_zarr", fake)
+    monkeypatch.setattr(g.time, "sleep", lambda s: None)
+    days = [dt.date(2022, 8, k) for k in (1, 2, 3, 4)]
+    failed = g.download_many({}, days, tmp_path, retries=4, log=lambda m: None)
+    assert failed == [days[1], days[2]]
+    assert calls == {days[0]: 3, days[1]: 1, days[2]: 4, days[3]: 1}

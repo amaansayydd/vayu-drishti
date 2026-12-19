@@ -18,6 +18,8 @@ store), never with NCMRWF's.
 from __future__ import annotations
 
 import datetime as dt
+import shutil
+import time
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -87,6 +89,40 @@ def gefs_to_zarr(cfg: dict[str, Any], init_date: dt.date, zarr_dir: Path, overwr
     daily = daily.assign_coords(valid_date=("lead_day", valid), members_available=n_members)
     daily.attrs.update(init_date=init_date.isoformat(), source="NOAA GEFS v12 (dynamical.org noaa-gefs-forecast-35-day)",
                        members=int(daily.sizes["member"]), licence=ATTRIBUTION)
+    # Write to a temporary name and rename when complete, so an interrupted run never leaves a
+    # half-written store that a later run would skip as "already downloaded".
     path.parent.mkdir(parents=True, exist_ok=True)
-    daily.to_zarr(path, mode="w")
+    tmp = path.with_name(path.name + ".partial")
+    if tmp.exists():
+        shutil.rmtree(tmp)
+    daily.to_zarr(tmp, mode="w")
+    if path.exists():
+        shutil.rmtree(path)
+    tmp.rename(path)
     return path
+
+
+def download_many(cfg: dict[str, Any], dates: list[dt.date], zarr_dir: Path, retries: int = 4,
+                  wait_s: float = 30.0, log=print) -> list[dt.date]:
+    """Download many init dates; retry each with growing waits (network drops, laptop sleep), skip a
+    date that keeps failing, and return the failed dates. Already-downloaded dates are skipped."""
+    failed: list[dt.date] = []
+    for i, d in enumerate(dates, 1):
+        for attempt in range(1, retries + 1):
+            try:
+                path = gefs_to_zarr(cfg, d, zarr_dir)
+                log(f"  [{i}/{len(dates)}] {path}")
+                break
+            except KeyError as e:          # the store has no run for this date: retrying won't help
+                log(f"  [{i}/{len(dates)}] {d}: {e}")
+                failed.append(d)
+                break
+            except Exception as e:  # noqa: BLE001 - network/storage errors from icechunk
+                if attempt == retries:
+                    log(f"  [{i}/{len(dates)}] {d}: FAILED after {retries} attempts ({type(e).__name__})")
+                    failed.append(d)
+                else:
+                    pause = wait_s * 2 ** (attempt - 1)
+                    log(f"  [{i}/{len(dates)}] {d}: attempt {attempt} failed ({type(e).__name__}); retrying in {pause:.0f}s")
+                    time.sleep(pause)
+    return failed
