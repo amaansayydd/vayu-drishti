@@ -1,0 +1,12 @@
+# Dependencies for hosting the dashboard alone (Streamlit Community Cloud reads this file because it sits
+# next to app.py). The full pipeline uses pyproject.toml / uv.lock instead.
+streamlit>=1.38
+numpy>=1.26
+scipy>=1.11
+pandas>=2.1
+xarray>=2024.1
+matplotlib>=3.8
+geopandas>=0.14
+pyogrio>=0.7
+shapely>=2.0
+pyyaml>=6.0

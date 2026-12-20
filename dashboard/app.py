@@ -58,7 +58,15 @@ out_dir = data_path(cfg, "outputs") / "replay" / "gefs" / EVENT
 replay_csv = out_dir / "talukas.csv"
 imd_csvs = sorted(data_path(cfg, "obs").glob("imd_rain_talukas_*.csv"))
 imd_ncs = sorted(data_path(cfg, "obs").glob("imd_rain_realtime_*.nc"))
-have_replay = replay_csv.exists() and data_path(cfg, "boundaries").exists()
+boundaries_path = data_path(cfg, "boundaries")
+DEMO = Path(__file__).resolve().parent / "demo_data"          # written by build_demo_data.py, for hosting
+if not replay_csv.exists() and (DEMO / "replay" / "talukas.csv").exists():
+    out_dir = DEMO / "replay"
+    replay_csv = out_dir / "talukas.csv"
+    imd_csvs = sorted((DEMO / "obs").glob("imd_rain_talukas*.csv"))
+    imd_ncs = sorted((DEMO / "obs").glob("imd_rain_realtime*.nc"))
+    boundaries_path = DEMO / "boundaries" / "nanded_talukas_osm.gpkg"
+have_replay = replay_csv.exists() and boundaries_path.exists()
 
 
 @st.cache_data
@@ -75,7 +83,7 @@ def load_imd() -> pd.DataFrame | None:
 def load_talukas():
     from vayu.boundaries import load
 
-    return load(data_path(cfg, "boundaries"))
+    return load(boundaries_path)
 
 
 @st.cache_resource
