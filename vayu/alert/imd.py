@@ -68,3 +68,17 @@ def propose_colour(probs: dict[str, float], rules: dict[str, dict[str, Any]]) ->
         if p >= rule["min_prob"]:
             return colour, rule["category"], p
     return "green", None, 0.0
+
+
+def propose_colour_efi(efi: float, sot: float, rules: dict[str, dict[str, float]]) -> str:
+    """Highest colour whose EFI (and optional SOT) rule is met; green if EFI is missing."""
+    if efi is None or np.isnan(efi):
+        return "green"
+    for colour in ("red", "orange", "yellow"):
+        rule = rules.get(colour)
+        if rule is None or efi < rule["min_efi"]:
+            continue
+        if "min_sot" in rule and not (sot is not None and not np.isnan(sot) and sot >= rule["min_sot"]):
+            continue
+        return colour
+    return "green"

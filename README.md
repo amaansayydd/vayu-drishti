@@ -12,7 +12,8 @@ uv sync --extra dev
 uv run vayu boundaries                     # Nanded's 16 talukas from OpenStreetMap -> data/boundaries/
 uv run vayu obs-rain --start 2025-06-01 --end 2025-09-30   # IMD real-time rain (provisional) per taluka
 uv run pytest
-uv run streamlit run dashboard/app.py      # synthetic forecast on the real talukas until replays exist
+uv run vayu replay --event monsoon_2025_aug   # EFI + taluka proposals for every August run (~75 s)
+uv run streamlit run dashboard/app.py      # August 2025 replay, IMD observations, approval -> CAP
 ```
 
 Need TempestExtremes (rain-system tracking)? Use conda/micromamba instead: see `environment.yml`.
@@ -80,8 +81,8 @@ dashboard/    Streamlit forecaster review
 |---|---|
 | EFI/SOT, climate windows, IMD rain/heat rules, colour proposals, reasons, CAP 1.2, conservation, scores | implemented + unit tests |
 | ECDS fetch, GRIB -> Zarr | written and tested on synthetic GRIB; **not yet run against real ECDS data** |
-| Dashboard | runs on synthetic data |
+| Dashboard | August 2025 replay: EFI map, taluka proposals (EN/MR), IMD observed rain, approve -> CAP zip, event timeline, verification tab. Synthetic mode kept for testing |
 | Taluka boundaries | `vayu boundaries`: 16 Nanded talukas from OSM with Marathi names, validated against the Collector's list (100 % district coverage, no overlaps) |
 | IMD rainfall (truth) | `vayu obs-rain`: Jun–Sep 2025 real-time 0.25° grid, all 122 days, area-weighted per taluka. **Provisional**; the IMD date convention is still to confirm |
-| August 2025 replay (GEFS) | `vayu event --name monsoon_2025_aug`: 22 GEFS runs (7–28 Aug, 31 members, 10 days) from dynamical.org, no login, ~4 min. GEFS model climate (`vayu climate --source gefs`) not downloaded yet |
+| August 2025 replay (GEFS) | 23 GEFS runs (7–29 Aug) + 212 climate runs (2021–24) from dynamical.org. `vayu replay`: EFI/SOT vs GEFS's own climate (3,844 samples per cell). Day 1, ±1 day vs IMD: EFI proposals caught 19 of 30 heavy-rain taluka-days (FAR 0.53); fixed mm thresholds caught 0. Thresholds chosen on August itself: re-test on September |
 | TempestExtremes tracking, U-Net downscaler, verification report | to do |

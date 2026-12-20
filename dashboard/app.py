@@ -2,14 +2,20 @@
 
     uv run streamlit run dashboard/app.py
 
-Until real replays exist this shows SYNTHETIC data, with a banner saying so.
-Flow: map of EFI + unit colours -> table of proposals -> forecaster approves/rejects -> CAP 1.2 download.
+Default view: the August 2025 replay for Nanded (NOAA GEFS, EFI against GEFS's own 2021-24 climate),
+with IMD's observed rain beside it. Needs `vayu replay --event monsoon_2025_aug` and `vayu obs-rain`.
+A SYNTHETIC mode remains for testing the interface without data, with a banner saying so.
+
+Flow: pick a model run and forecast day -> EFI map, proposed taluka colours, IMD observed rain
+-> forecaster approves/rejects each proposal -> CAP 1.2 (status=Test) download.
 """
 
 from __future__ import annotations
 
 import datetime as dt
+import io
 import sys
+import zipfile
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -17,95 +23,328 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import streamlit as st
-from matplotlib.colors import ListedColormap
+import xarray as xr
+from matplotlib.colors import BoundaryNorm, ListedColormap
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from vayu.alert.cap import build_alert  # noqa: E402
 from vayu.alert.reasons import Proposal  # noqa: E402
-from vayu.config import load_config  # noqa: E402
-from vayu.demo import synthetic_case  # noqa: E402
+from vayu.config import data_path, load_config  # noqa: E402
 
 IMD_RGB = {"green": "#2e7d32", "yellow": "#fbc02d", "orange": "#ef6c00", "red": "#c62828"}
+COLOUR_ORDER = {"red": 0, "orange": 1, "yellow": 2, "green": 3}
+EVENT = "monsoon_2025_aug"
+RAIN_LEVELS = [0, 2.5, 15.6, 35.6, 64.5, 115.6, 204.5, 400]          # IMD rain categories (mm/24 h)
+RAIN_CMAP = ListedColormap(["#f7f7f7", "#c6dbef", "#6baed6", "#2171b5", "#fdae61", "#d7301f", "#67000d"])
+T = {
+    "English": {"run": "Model run (00 UTC)", "day": "Forecast day",
+                "none": "No warning proposed for any taluka on this day.", "props": "Proposals for forecaster review",
+                "approve": "Approve", "reject": "Reject", "approved": "✅ approved", "rejected": "❌ rejected",
+                "pending": "⏳ pending"},
+    "मराठी": {"run": "मॉडेल रन (00 UTC)", "day": "अंदाजाचा दिवस",
+              "none": "या दिवशी कोणत्याही तालुक्यासाठी इशारा प्रस्तावित नाही.", "props": "पूर्वानुमानकारांच्या पुनरावलोकनासाठी प्रस्ताव",
+              "approve": "मंजूर करा", "reject": "नाकारा", "approved": "✅ मंजूर", "rejected": "❌ नाकारले",
+              "pending": "⏳ प्रलंबित"},
+}
+# Map text stays in English: matplotlib has no Devanagari shaping (vowel signs and conjuncts would render
+# wrongly), so Marathi appears only in the page text, which the browser shapes correctly.
+MAP_TITLES = {"efi": "EFI · how unusual is the forecast rain", "prop": "Proposed colour per taluka",
+              "obs": "IMD observed rain (provisional)"}
 
-st.set_page_config(page_title="VAYU-DRISHTI", layout="wide")
+st.set_page_config(page_title="VAYU-DRISHTI", page_icon="🌧️", layout="wide")
 cfg = load_config()
+out_dir = data_path(cfg, "outputs") / "replay" / "gefs" / EVENT
+replay_csv = out_dir / "talukas.csv"
+imd_csvs = sorted(data_path(cfg, "obs").glob("imd_rain_talukas_*.csv"))
+imd_ncs = sorted(data_path(cfg, "obs").glob("imd_rain_realtime_*.nc"))
+have_replay = replay_csv.exists() and data_path(cfg, "boundaries").exists()
 
-st.title("VAYU-DRISHTI · forecaster review")
-lang = st.sidebar.radio("Reason language / भाषा", ["English", "मराठी"], horizontal=True)
-lead = st.sidebar.slider("Forecast day", 1, 10, 3)
-seed = st.sidebar.number_input("Synthetic seed", value=7, step=1)
 
-case = synthetic_case(cfg, seed=int(seed), lead_day=lead)
-if case["synthetic"]:
-    st.warning("SYNTHETIC DATA: made-up forecast for testing the interface. Not a result."
-               + ("" if case["talukas"] is not None else " Run `vayu boundaries` to use the real Nanded talukas."))
+@st.cache_data
+def load_replay() -> pd.DataFrame:
+    return pd.read_csv(replay_csv)
 
-rows = pd.DataFrame(case["rows"])
-if "decisions" not in st.session_state:
-    st.session_state.decisions = {}
 
-left, right = st.columns([3, 2])
+@st.cache_data
+def load_imd() -> pd.DataFrame | None:
+    return pd.read_csv(imd_csvs[-1]) if imd_csvs else None
 
-with left:
-    fig, axes = plt.subplots(1, 2, figsize=(10, 4.2))
-    lon, lat = case["lon"], case["lat"]
-    im = axes[0].pcolormesh(lon, lat, case["efi"], cmap="RdBu_r", vmin=-1, vmax=1, shading="auto")
-    axes[0].set_title(f"EFI, 24 h rain, day {lead}")
-    fig.colorbar(im, ax=axes[0], fraction=0.046)
 
-    talukas = case["talukas"]
-    if talukas is not None:
-        talukas.boundary.plot(ax=axes[0], color="k", linewidth=0.6)
-        talukas.assign(c=[IMD_RGB[c] for c in rows["colour"]]).plot(
-            ax=axes[1], color=[IMD_RGB[c] for c in rows["colour"]], edgecolor="white", linewidth=0.8)
-        for (_, t), name in zip(talukas.iterrows(), talukas["name"]):
-            pt = t.geometry.representative_point()
-            axes[1].annotate(name, (pt.x, pt.y), ha="center", va="center", fontsize=6.5, color="black")
-        axes[1].set_title("Proposed colour per taluka")
-    else:
-        colour_idx = {"green": 0, "yellow": 1, "orange": 2, "red": 3}
-        unit_colour = np.full(case["mask"].shape, np.nan)
-        for u, c in enumerate(rows["colour"]):
-            unit_colour[case["mask"] == u] = colour_idx[c]
-        cmap = ListedColormap([IMD_RGB[c] for c in ("green", "yellow", "orange", "red")])
-        axes[1].pcolormesh(lon, lat, unit_colour, cmap=cmap, vmin=-0.5, vmax=3.5, shading="auto")
-        axes[1].set_title("Proposed colour per demo unit")
-    for ax in axes:
-        ax.set_xlabel("lon"); ax.set_ylabel("lat"); ax.set_aspect("equal")
+@st.cache_resource
+def load_talukas():
+    from vayu.boundaries import load
+
+    return load(data_path(cfg, "boundaries"))
+
+
+@st.cache_resource
+def load_imd_grid():
+    return xr.open_dataset(imd_ncs[-1])["rain"].load() if imd_ncs else None
+
+
+@st.cache_resource
+def load_fields(init: str) -> xr.Dataset:
+    return xr.open_dataset(out_dir / f"{init}.nc").load()
+
+
+def nanded_crop(da: xr.DataArray) -> xr.DataArray:
+    b = cfg["area"]["nanded"]
+    return da.sel(latitude=slice(b["south"], b["north"]), longitude=slice(b["west"], b["east"]))
+
+
+def style_axes(ax, talukas, title):
+    talukas.boundary.plot(ax=ax, color="k", linewidth=0.5)
+    b = talukas.total_bounds
+    ax.set_xlim(b[0] - 0.05, b[2] + 0.05); ax.set_ylim(b[1] - 0.05, b[3] + 0.05)
+    ax.set_aspect("equal"); ax.set_xticks([]); ax.set_yticks([]); ax.set_xlabel(""); ax.set_ylabel("")
+    ax.set_title(title, fontsize=10)
+
+
+def label_talukas(ax, talukas):
+    for _, t in talukas.iterrows():
+        pt = t.geometry.representative_point()
+        ax.annotate(t["name"], (pt.x, pt.y), ha="center", va="center", fontsize=6.5)
+
+
+def cap_zip(rows: list[pd.Series], reviewer: str) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for r in rows:
+            prop = Proposal(**{k: (None if (isinstance(r[k], float) and np.isnan(r[k])) else r[k])
+                               for k in Proposal.__dataclass_fields__})
+            prop.members_hit, prop.members_total, prop.lead_day = int(prop.members_hit), int(prop.members_total), int(prop.lead_day)
+            xml = build_alert(prop, cfg["cap"]["sender"], dt.datetime.now(ZoneInfo("Asia/Kolkata")),
+                              status=cfg["cap"]["status"], languages=tuple(cfg["cap"]["languages"]),
+                              approved_by=reviewer or None)
+            z.writestr(f"vayu_{r['valid_date']}_{r['unit']}_cap12.xml", xml)
+    return buf.getvalue()
+
+
+# ---------------- sidebar ----------------
+st.sidebar.markdown("### VAYU-DRISHTI")
+lang = st.sidebar.radio("Language / भाषा", ["English", "मराठी"], horizontal=True)
+mode = st.sidebar.radio("Data", ["August 2025 replay (NOAA GEFS)", "Synthetic demo"],
+                        index=0 if have_replay else 1, disabled=not have_replay)
+tx = T[lang]
+mr = lang == "मराठी"
+
+st.title("VAYU-DRISHTI · वायु-दृष्टी")
+st.caption("Extreme-rain early warning for Nanded district: ensemble forecast → how unusual (EFI) → "
+           "taluka colour proposals with reasons → forecaster approval → CAP alert. Shadow mode: alerts are status=Test.")
+
+if mode.startswith("Synthetic"):
+    from vayu.demo import synthetic_case
+
+    st.warning("SYNTHETIC DATA: made-up forecast for testing the interface. Not a result.")
+    lead = st.sidebar.slider(tx["day"], 1, 10, 3)
+    case = synthetic_case(cfg, lead_day=lead)
+    rows = pd.DataFrame(case["rows"])
+    fig, ax = plt.subplots(figsize=(6, 4))
+    im = ax.pcolormesh(case["lon"], case["lat"], case["efi"], cmap="RdBu_r", vmin=-1, vmax=1, shading="auto")
+    fig.colorbar(im, ax=ax); ax.set_title(f"EFI (synthetic), day {lead}")
     st.pyplot(fig)
-    if talukas is not None:
-        st.caption("Taluka boundaries © OpenStreetMap contributors, ODbL 1.0.")
-
-with right:
-    st.subheader("Proposals")
-    reason_col = "reason_mr" if lang == "मराठी" else "reason_en"
-    for i, r in rows.iterrows():
-        if r["colour"] == "green":
-            continue
-        key = f"{r['unit']}|{r['valid_date']}"
-        decision = st.session_state.decisions.get(key, "pending")
-        with st.container(border=True):
-            unit_label = r["unit_mr"] if (lang == "मराठी" and r["unit_mr"]) else r["unit"]
-            st.markdown(f"**{unit_label}** · :{'red' if r['colour']=='red' else 'orange'}[{r['colour'].upper()}] · {decision}")
-            st.caption(r[reason_col])
-            c1, c2 = st.columns(2)
-            if c1.button("Approve", key=f"a{i}"):
-                st.session_state.decisions[key] = "approved"; st.rerun()
-            if c2.button("Reject", key=f"r{i}"):
-                st.session_state.decisions[key] = "rejected"; st.rerun()
-
-    approved = [r for _, r in rows.iterrows() if st.session_state.decisions.get(f"{r['unit']}|{r['valid_date']}") == "approved"]
-    if approved:
-        reviewer = st.text_input("Reviewer name", value="")
-        xml_parts = []
-        for r in approved:
-            prop = Proposal(**{k: r[k] for k in Proposal.__dataclass_fields__})
-            xml_parts.append(build_alert(prop, cfg["cap"]["sender"], dt.datetime.now(ZoneInfo("Asia/Kolkata")),
-                                         status=cfg["cap"]["status"], languages=tuple(cfg["cap"]["languages"]),
-                                         approved_by=reviewer or None))
-        st.download_button("Download first approved alert (CAP 1.2, status=Test)", xml_parts[0],
-                           file_name="vayu_alert_cap12.xml", mime="application/xml")
-
-with st.expander("All units"):
     st.dataframe(rows.drop(columns=["reason_en", "reason_mr"]), use_container_width=True)
+    st.stop()
+
+replay = load_replay()
+imd = load_imd()
+talukas = load_talukas()
+inits = sorted(replay["init_date"].unique())
+init = st.sidebar.select_slider(tx["run"], options=inits, value="2025-08-14" if "2025-08-14" in inits else inits[0])
+lead = st.sidebar.slider(tx["day"], 1, int(replay["lead_day"].max()), 1)
+st.sidebar.caption("Forecast day 1 = first 24 h after the 00 UTC run (05:30 IST to 05:30 IST next morning).")
+
+day_rows = replay[(replay["init_date"] == init) & (replay["lead_day"] == lead)].copy()
+rain_day = day_rows["valid_date"].iloc[0]
+fields = load_fields(init).sel(lead_day=lead)
+
+tab_review, tab_event, tab_verify, tab_how = st.tabs(
+    ["Forecaster review", "Event timeline", "Verification vs IMD", "How it works"])
+
+# ---------------- review ----------------
+with tab_review:
+    n_clim = int(day_rows["clim_samples"].iloc[0])
+    c = st.columns(4)
+    c[0].metric("Rain day", pd.Timestamp(rain_day).strftime("%d %b"))
+    c[1].metric("Issued from run", pd.Timestamp(init).strftime("%d %b"), f"day {lead}", delta_color="off")
+    c[2].metric("Model-climate sample", f"{n_clim:,}", "past GEFS forecasts / cell", delta_color="off")
+    c[3].metric("Non-green proposals", int((day_rows["colour"] != "green").sum()), "of 16 talukas", delta_color="off")
+
+    imd_shift = st.radio("IMD date shown", [0, 1], horizontal=True,
+                         format_func=lambda k: "same date as rain day" if k == 0 else "next date (IMD's 24 h ends 08:30 IST next morning)")
+    obs_date = (pd.Timestamp(rain_day) + pd.Timedelta(days=imd_shift)).strftime("%Y-%m-%d")
+    fig, axes = plt.subplots(1, 3, figsize=(15, 5))
+    e = nanded_crop(fields["efi"])
+    im = axes[0].pcolormesh(e.longitude, e.latitude, e, cmap="RdBu_r", vmin=-1, vmax=1, shading="nearest")
+    fig.colorbar(im, ax=axes[0], fraction=0.046, pad=0.02, label="EFI")
+    style_axes(axes[0], talukas, MAP_TITLES["efi"])
+
+    cols = [IMD_RGB[day_rows.set_index("unit").loc[n, "colour"]] for n in talukas["name"]]
+    talukas.plot(ax=axes[1], color=cols, edgecolor="white", linewidth=0.8)
+    label_talukas(axes[1], talukas)
+    style_axes(axes[1], talukas, MAP_TITLES["prop"])
+
+    grid = load_imd_grid()
+    if grid is not None and np.datetime64(obs_date) in grid["time"].values:
+        o = nanded_crop(grid.sel(time=obs_date))
+        im = axes[2].pcolormesh(o.longitude, o.latitude, o, cmap=RAIN_CMAP,
+                                norm=BoundaryNorm(RAIN_LEVELS, RAIN_CMAP.N), shading="nearest")
+        fig.colorbar(im, ax=axes[2], fraction=0.046, pad=0.02, label="mm / 24 h", ticks=RAIN_LEVELS[:-1])
+    label_talukas(axes[2], talukas)
+    style_axes(axes[2], talukas, f"{MAP_TITLES['obs']}, IMD date {pd.Timestamp(obs_date):%d %b}")
+    fig.tight_layout()
+    st.pyplot(fig)
+    st.caption("EFI: +1 = every member beyond anything GEFS forecast for this lead day in late Jul–mid Sep "
+               "2021–24; 0 = a normal forecast. IMD panel: 24 h ending 08:30 IST; IMD's date stamp is "
+               "unverified (±1 day). Forecast: NOAA GEFS via dynamical.org (CC BY 4.0). Observations: IMD "
+               "real-time gridded rainfall (provisional). Boundaries © OpenStreetMap contributors (ODbL).")
+
+    left, right = st.columns([3, 2])
+    with left:
+        if imd is not None:
+            obs_day = imd[imd["date"] == rain_day].set_index("taluka")
+            nxt = (pd.Timestamp(rain_day) + pd.Timedelta(days=1)).strftime("%Y-%m-%d")
+            obs_next = imd[imd["date"] == nxt].set_index("taluka")
+            tbl = day_rows.set_index("unit")[["colour", "efi", "ens_mean_mm", "p_heavy"]].copy()
+            tbl["IMD same date (mm)"] = obs_day["mean_mm"]
+            tbl["IMD next date (mm)"] = obs_next["mean_mm"]
+            tbl = tbl.rename(columns={"efi": "EFI (max)", "ens_mean_mm": "GEFS mean (mm)", "p_heavy": "P(≥64.5 mm)"})
+            tbl = tbl.sort_values("EFI (max)", ascending=False)
+            st.dataframe(tbl.style.format(precision=2).apply(
+                lambda s: [f"background-color: {IMD_RGB[v]}55" for v in s], subset=["colour"]),
+                use_container_width=True, height=300)
+
+    with right:
+        st.subheader(tx["props"])
+        cap_box = st.container()      # filled after the cards, shown above them
+        if "decisions" not in st.session_state:
+            st.session_state.decisions = {}
+        props = day_rows[day_rows["colour"] != "green"].sort_values("colour", key=lambda s: s.map(COLOUR_ORDER))
+        if props.empty:
+            st.info(tx["none"])
+        reason_col = "reason_mr" if mr else "reason_en"
+        for i, r in props.iterrows():
+            key = f"{r['init_date']}|{r['lead_day']}|{r['unit']}"
+            decision = st.session_state.decisions.get(key, "pending")
+            with st.container(border=True):
+                name = r["unit_mr"] if (mr and isinstance(r["unit_mr"], str)) else r["unit"]
+                badge = tx.get(decision, tx["pending"])
+                st.markdown(f"<span style='background:{IMD_RGB[r['colour']]};color:white;padding:2px 8px;"
+                            f"border-radius:4px'>{r['colour'].upper()}</span> &nbsp; **{name}** &nbsp; {badge}",
+                            unsafe_allow_html=True)
+                st.caption(r[reason_col])
+                b1, b2 = st.columns(2)
+                if b1.button(tx["approve"], key=f"a{key}", use_container_width=True):
+                    st.session_state.decisions[key] = "approved"; st.rerun()
+                if b2.button(tx["reject"], key=f"r{key}", use_container_width=True):
+                    st.session_state.decisions[key] = "rejected"; st.rerun()
+
+        approved = [r for _, r in props.iterrows()
+                    if st.session_state.decisions.get(f"{r['init_date']}|{r['lead_day']}|{r['unit']}") == "approved"]
+        if approved:
+            with cap_box:
+                reviewer = st.text_input("Reviewing forecaster", value="")
+                st.download_button(f"Download {len(approved)} approved alert(s) · CAP 1.2, English + Marathi, status=Test",
+                                   cap_zip(approved, reviewer), file_name=f"vayu_alerts_{rain_day}.zip",
+                                   mime="application/zip", type="primary", use_container_width=True)
+                with st.expander("Preview CAP XML"):
+                    z = zipfile.ZipFile(io.BytesIO(cap_zip(approved[:1], reviewer)))
+                    from xml.dom import minidom
+
+                    pretty = minidom.parseString(z.read(z.namelist()[0])).toprettyxml(indent="  ")
+                    st.code("\n".join(l for l in pretty.splitlines() if l.strip()), language="xml")
+
+# ---------------- event timeline ----------------
+with tab_event:
+    st.markdown("**Did the EFI see it coming?** IMD observed district rain (bars) against the highest taluka "
+                "EFI forecast for that day, issued 1, 3 and 5 days ahead.")
+    if imd is not None:
+        days = sorted(replay["valid_date"].unique())
+        obs = imd[imd["date"].isin(days)].groupby("date")["mean_mm"].agg(["mean", "max"]).reindex(days)
+        fig, ax = plt.subplots(figsize=(12, 4))
+        x = pd.to_datetime(days)
+        ax.bar(x, obs["max"], color="#c6dbef", label="IMD wettest taluka (mm)")
+        ax.bar(x, obs["mean"], color="#2171b5", label="IMD district mean (mm)")
+        ax.axhline(64.5, color="#2171b5", lw=0.8, ls=":")
+        ax.text(x[0], 66, "heavy rain 64.5 mm", fontsize=8, color="#2171b5")
+        ax.set_ylabel("IMD rain, mm / 24 h")
+        ax2 = ax.twinx()
+        for ld, colr in ((1, "#c62828"), (3, "#ef6c00"), (5, "#fbc02d")):
+            s = replay[replay["lead_day"] == ld].groupby("valid_date")["efi"].max().reindex(days)
+            ax2.plot(x, s, marker="o", ms=3, color=colr, label=f"max taluka EFI, day {ld}")
+        ax2.axhline(0.6, color="grey", lw=0.8, ls="--")
+        ax2.text(x[-1], 0.62, "yellow ≥ 0.6", fontsize=8, ha="right", color="grey")
+        ax2.set_ylim(-0.2, 1.0); ax2.set_ylabel("EFI")
+        h1, l1 = ax.get_legend_handles_labels(); h2, l2 = ax2.get_legend_handles_labels()
+        ax.legend(h1 + h2, l1 + l2, loc="upper left", fontsize=8, ncol=2)
+        fig.autofmt_xdate(); fig.tight_layout()
+        st.pyplot(fig)
+        st.caption("IMD's date stamp is unverified: a peak can sit one day either side of the forecast's rain day.")
+
+        pick = st.selectbox("Taluka", talukas["name"].tolist(), index=talukas["name"].tolist().index("Loha"))
+        t_obs = imd[(imd["taluka"] == pick) & imd["date"].isin(days)].set_index("date")["mean_mm"].reindex(days)
+        t_fc = replay[(replay["unit"] == pick)].pivot_table(index="valid_date", columns="lead_day", values="efi").reindex(days)
+        fig, ax = plt.subplots(figsize=(12, 3))
+        ax.bar(x, t_obs, color="#2171b5", label=f"IMD {pick} (mm)")
+        ax.set_ylabel("mm")
+        ax2 = ax.twinx()
+        for ld, colr in ((1, "#c62828"), (3, "#ef6c00")):
+            if ld in t_fc:
+                ax2.plot(x, t_fc[ld], marker="o", ms=3, color=colr, label=f"EFI day {ld}")
+        ax2.set_ylim(-0.4, 1.0)
+        h1, l1 = ax.get_legend_handles_labels(); h2, l2 = ax2.get_legend_handles_labels()
+        ax.legend(h1 + h2, l1 + l2, loc="upper left", fontsize=8)
+        fig.autofmt_xdate(); fig.tight_layout()
+        st.pyplot(fig)
+
+# ---------------- verification ----------------
+with tab_verify:
+    from vayu.replay import verify
+
+    if imd is not None:
+        st.markdown("**Heavy-rain taluka-days** (IMD taluka mean ≥ 64.5 mm) in the replay window, and how many "
+                    "the proposals caught. A flag counts as a hit if IMD shows heavy rain in that taluka within ±1 day.")
+        v_efi = verify(replay, imd, flag="colour")
+        v_abs = verify(replay, imd, flag="absolute")
+        comp = pd.DataFrame({
+            "Forecast day": v_efi["lead_day"],
+            "Heavy-rain taluka-days": v_efi["heavy_taluka_days"],
+            "Caught · fixed mm threshold": v_abs["detected"],
+            "Caught · EFI proposals": v_efi["detected"],
+            "POD (EFI)": v_efi["POD"].round(2),
+            "Flags raised (EFI)": v_efi["flags"],
+            "False-alarm ratio (EFI)": v_efi["FAR"].round(2).astype(object).where(v_efi["FAR"].notna(), "–"),
+        })
+        st.dataframe(comp, hide_index=True, use_container_width=True)
+        d1 = v_efi.iloc[0]
+        st.success(f"Day 1: the fixed IMD threshold rule (≥ half the members ≥ 64.5 mm) caught 0 of "
+                   f"{int(d1.heavy_taluka_days)} heavy-rain taluka-days, because GEFS at 25 km under-forecasts amounts. "
+                   f"Comparing each forecast with GEFS's own climate caught {int(d1.detected)} of {int(d1.heavy_taluka_days)}.")
+        st.warning("Honest limits: one month, one district, one model; colour thresholds were chosen on this same "
+                   "month (to be re-tested on September 2025 with NCMRWF NEPS-G); skill fades after day 2; the "
+                   "late-August downpour (201 mm in Loha) was flagged only one day ahead. IMD data is provisional.")
+
+# ---------------- how it works ----------------
+with tab_how:
+    st.markdown("""
+**1 · Ensemble forecast.** NOAA GEFS, 31 members, 0.25°, 10 days (NCMRWF NEPS-G for September replays).
+Each run is turned into daily rain per member.
+
+**2 · Compare with the model's own past.** For each grid cell and forecast day, the forecast is compared with
+3,844 past GEFS forecasts for the same lead day and season (±15 days, 2021–2024; 2025 held out). The
+**Extreme Forecast Index** (EFI, ECMWF's method) says how unusual the forecast is for *this* model, which
+works even when the model is too dry in absolute millimetres.
+
+**3 · Taluka proposals.** Cells are aggregated to Nanded's 16 talukas (OpenStreetMap boundaries). Each taluka
+gets a proposed IMD colour from the IMD rain thresholds (share of members) or the EFI, whichever is higher,
+with a plain reason in English and Marathi.
+
+**4 · Forecaster decides.** Nothing goes out automatically. The forecaster approves or rejects each proposal;
+approved ones are exported as CAP 1.2 alerts (the format used by India's Sachet / NDMA common alerting
+system), marked status=Test while in shadow mode.
+
+**5 · Verify.** Every proposal is scored against IMD's observed gridded rainfall.
+
+Runs on a student laptop: the whole August replay (23 runs × 10 days × 16 talukas) takes about 75 seconds.
+""")

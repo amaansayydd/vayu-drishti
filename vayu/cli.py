@@ -9,6 +9,7 @@
   vayu climate-dates --date 2025-09-19         list the archive runs for that date's model climate
   vayu boundaries                              build + validate Nanded taluka polygons from OpenStreetMap
   vayu obs-rain --start 2025-06-01 --end 2025-09-30   IMD real-time (provisional) rain + per-taluka series
+  vayu replay --event monsoon_2025_aug         EFI/SOT + taluka proposals for every run, checked against IMD
   vayu demo-cap                                write a sample CAP 1.2 file from SYNTHETIC data
 """
 
@@ -58,6 +59,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("climate-dates"); p.add_argument("--date", type=_date, required=True)
     sub.add_parser("boundaries")
     p = sub.add_parser("obs-rain"); p.add_argument("--start", required=True); p.add_argument("--end", required=True)
+    p = sub.add_parser("replay"); p.add_argument("--event", required=True)
     sub.add_parser("demo-cap")
 
     a = ap.parse_args(argv)
@@ -164,6 +166,24 @@ def main(argv: list[str] | None = None) -> int:
             print(f"wrote {csv}")
         else:
             print("Taluka series skipped: run `vayu boundaries` first.")
+
+    elif a.cmd == "replay":
+        import pandas as pd
+
+        from vayu.boundaries import load
+        from vayu.replay import best_day_shift, replay_event
+
+        bpath = data_path(cfg, "boundaries")
+        if not bpath.exists():
+            print("Run `vayu boundaries` first."); return 1
+        csv = replay_event(cfg, a.event, data_path(cfg, "zarr"), data_path(cfg, "outputs"), load(bpath),
+                           log=lambda m: print(m, flush=True))
+        print(f"wrote {csv}")
+        imd = sorted(data_path(cfg, "obs").glob("imd_rain_talukas_*.csv"))
+        if imd:
+            r = best_day_shift(pd.read_csv(csv), pd.read_csv(imd[-1]))
+            print("Day-1 forecast vs IMD taluka rain, correlation by IMD date shift: "
+                  + ", ".join(f"{k:+d} d: {v:.2f}" for k, v in r.items()))
 
     elif a.cmd == "demo-cap":
         from vayu.alert.cap import build_alert

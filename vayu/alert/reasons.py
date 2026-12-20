@@ -20,6 +20,7 @@ HAZARD_NAMES = {
         "extremely_heavy": "extremely heavy rain",
         "heatwave": "a heatwave",
         "severe_heatwave": "a severe heatwave",
+        "unusual": "rain far above normal for this time of year",
     },
     "mr": {
         "heavy": "मुसळधार पाऊस",
@@ -27,6 +28,7 @@ HAZARD_NAMES = {
         "extremely_heavy": "अत्यंत मुसळधार पाऊस",
         "heatwave": "उष्णतेची लाट",
         "severe_heatwave": "तीव्र उष्णतेची लाट",
+        "unusual": "या काळासाठी सामान्यपेक्षा खूप जास्त पाऊस",
     },
 }
 
@@ -54,6 +56,18 @@ def reason(p: Proposal, lang: str = "en") -> str:
     hazard = HAZARD_NAMES[lang][p.category]
     thr = f" ({p.threshold_text})" if p.threshold_text else ""
     efi = f" EFI {p.efi:.2f}." if p.efi is not None else ""
+    if p.category == "unusual":   # EFI-based: members compared with the model's own climate, not a fixed mm threshold
+        if lang == "mr":
+            return (
+                f"{p.unit_mr or p.unit} साठी {colour} इशाऱ्याचा प्रस्ताव: {p.valid_date} रोजी "
+                f"(अंदाजाचा दिवस {p.lead_day}) {hazard}. {p.members_total} पैकी {p.members_hit} अंदाज "
+                f"मॉडेलच्या याच हंगामातील ९०व्या टक्केवारीपेक्षा जास्त.{efi}"
+            )
+        return (
+            f"{colour} proposed for {p.unit}: {hazard} on {p.valid_date} (forecast day {p.lead_day}). "
+            f"{p.members_hit} of {p.members_total} forecasts are above the model's own 90th percentile "
+            f"for this season.{efi}"
+        )
     if lang == "mr":
         return (
             f"{p.unit_mr or p.unit} साठी {colour} इशाऱ्याचा प्रस्ताव: {p.valid_date} रोजी "

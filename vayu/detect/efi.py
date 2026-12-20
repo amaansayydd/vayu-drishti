@@ -43,10 +43,13 @@ def efi(ensemble: np.ndarray, clim_q: np.ndarray) -> np.ndarray:
     clim_q = np.asarray(clim_q, dtype=float)
     n = clim_q.shape[0]
     p = quantile_levels(n).reshape((n,) + (1,) * (clim_q.ndim - 1))
-    # F_f(p): fraction of (non-missing) members strictly below each climate quantile -> shape (n, ...)
+    # F_f(p): fraction of (non-missing) members below each climate quantile -> shape (n, ...).
+    # Ties count half (mid-rank). Rain has many exact zeros: with a strict "<", a dry forecast against a
+    # climate whose low quantiles are 0 would score F_f = 0 there and look *wetter* than the climate.
     present = ~np.isnan(ensemble)
     n_present = present.sum(axis=0)
-    below = ((ensemble[None, ...] < clim_q[:, None, ...]) & present[None, ...]).sum(axis=1) / np.maximum(n_present, 1)
+    ens, cq = ensemble[None, ...], clim_q[:, None, ...]
+    below = (((ens < cq) + 0.5 * (ens == cq)) * present[None, ...]).sum(axis=1) / np.maximum(n_present, 1)
     integrand = (p - below) / np.sqrt(p * (1.0 - p))
     out = (2.0 / np.pi) * integrand.sum(axis=0) / n
     degenerate = np.isclose(clim_q[0], clim_q[-1]) | (n_present == 0)

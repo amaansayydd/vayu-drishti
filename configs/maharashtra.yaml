@@ -26,8 +26,8 @@ events:
       Season's heaviest Nanded rain. 15-18 Aug incl. the Mukhed/Mukramabad cloudburst (~206 mm reported;
       IMD grid: Mudkhed 119 mm on 15 Aug, Hadgaon 119 / Kinwat 114 mm on 17 Aug) and 28-29 Aug (IMD grid
       district mean 125 mm on 29 Aug; Loha 201, Kandhar 184, Umari 180 mm; wettest cell 252 mm).
-    source: gefs              # NCMRWF has NO August 2025 in TIGGE -> NOAA GEFS (dynamical.org), not built yet
-    init_dates: ["2025-08-07", "2025-08-28"]
+    source: gefs              # NCMRWF has NO August 2025 in TIGGE -> NOAA GEFS (dynamical.org)
+    init_dates: ["2025-08-07", "2025-08-29"]
 
 # TIGGE via the ECMWF Data Store (ECDS, dataset "tigge-forecasts"). The Web API route closed 27 May 2026.
 tigge:
@@ -92,6 +92,14 @@ colour_rules:
     red:    {category: extremely_heavy, min_prob: 0.5}
     orange: {category: very_heavy,      min_prob: 0.5}
     yellow: {category: heavy,           min_prob: 0.5}
+  # Rain far above the model's OWN climate (EFI), for when the model underestimates amounts so the
+  # absolute thresholds never fire (GEFS, August 2025: 0 of 30 heavy-rain taluka-days reached p ≥ 0.5).
+  # Taluka EFI = highest cell EFI in the taluka; red also needs SOT ≥ 0 (≥10 % of members beyond the
+  # climate's 99th percentile). PLACEHOLDERS chosen on the August replay itself; re-tune on September.
+  rain_efi:
+    red:    {min_efi: 0.9, min_sot: 0.0}
+    orange: {min_efi: 0.75}
+    yellow: {min_efi: 0.6}
   heat:
     red:    {category: severe_heatwave, min_prob: 0.5}
     orange: {category: heatwave,        min_prob: 0.5}
