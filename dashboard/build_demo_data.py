@@ -1,11 +1,11 @@
 """Copy the few files the dashboard needs into dashboard/demo_data/, so it can run where data/ does not exist
-(Streamlit Community Cloud). Run after `vayu replay --event monsoon_2025_aug`:
+(Streamlit Community Cloud). Run after `vayu replay` for each event in EVENTS:
 
     uv run python dashboard/build_demo_data.py
 
 What goes in, and under which licence:
   replay/   EFI/SOT/probability fields per run + taluka proposals, derived from NOAA GEFS via dynamical.org (CC BY 4.0)
-  obs/      IMD real-time (provisional) gridded rain, cropped to Nanded and 1 Aug – 15 Sep, plus taluka means
+  obs/      IMD real-time (provisional) gridded rain, cropped to Nanded and 1 Aug – 10 Oct, plus taluka means
   boundaries/  Nanded taluka polygons from OpenStreetMap (ODbL)
 """
 
@@ -20,7 +20,7 @@ import xarray as xr
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from vayu.config import data_path, load_config  # noqa: E402
 
-EVENT = "monsoon_2025_aug"
+EVENTS = ["monsoon_2025_aug", "monsoon_2025_sep_gefs"]
 OUT = Path(__file__).resolve().parent / "demo_data"
 
 
@@ -32,15 +32,20 @@ def main() -> None:
     (OUT / "obs").mkdir()
     (OUT / "boundaries").mkdir()
 
-    src = data_path(cfg, "outputs") / "replay" / "gefs" / EVENT
-    for f in sorted(src.glob("*.nc")) + [src / "talukas.csv"]:
-        shutil.copy2(f, OUT / "replay" / f.name)
+    for event in EVENTS:
+        src = data_path(cfg, "outputs") / "replay" / "gefs" / event
+        if not (src / "talukas.csv").exists():
+            print(f"skipped {event}: no replay on disk")
+            continue
+        (OUT / "replay" / event).mkdir()
+        for f in sorted(src.glob("*.nc")) + [src / "talukas.csv"]:
+            shutil.copy2(f, OUT / "replay" / event / f.name)
 
     obs = data_path(cfg, "obs")
     shutil.copy2(sorted(obs.glob("imd_rain_talukas_*.csv"))[-1], OUT / "obs" / "imd_rain_talukas.csv")
     b = cfg["area"]["nanded"]
     grid = xr.open_dataset(sorted(obs.glob("imd_rain_realtime_*.nc"))[-1])
-    grid = grid.sel(time=slice("2025-08-01", "2025-09-15"),
+    grid = grid.sel(time=slice("2025-08-01", "2025-10-10"),
                     latitude=slice(b["south"] - 0.5, b["north"] + 0.5),
                     longitude=slice(b["west"] - 0.5, b["east"] + 0.5))
     grid["rain"] = grid["rain"].astype("float32")

@@ -3,7 +3,8 @@
     uv run streamlit run dashboard/app.py
 
 Default view: the August 2025 replay for Nanded (NOAA GEFS, EFI against GEFS's own 2021-24 climate),
-with IMD's observed rain beside it. Needs `vayu replay --event monsoon_2025_aug` and `vayu obs-rain`.
+with IMD's observed rain beside it. September 2025 is the out-of-sample test: same colour rules, chosen on
+August. Needs `vayu replay --event monsoon_2025_aug` (and `monsoon_2025_sep_gefs`) and `vayu obs-rain`.
 A SYNTHETIC mode remains for testing the interface without data, with a banner saying so.
 
 Flow: pick a model run and forecast day -> EFI map, proposed taluka colours, IMD observed rain
@@ -34,7 +35,10 @@ from vayu.config import data_path, load_config  # noqa: E402
 
 IMD_RGB = {"green": "#2e7d32", "yellow": "#fbc02d", "orange": "#ef6c00", "red": "#c62828"}
 COLOUR_ORDER = {"red": 0, "orange": 1, "yellow": 2, "green": 3}
-EVENT = "monsoon_2025_aug"
+# Replays shown in the sidebar: event name -> (label, default model run). August tuned the EFI colour
+# thresholds; September is scored with them unchanged.
+EVENTS = {"monsoon_2025_aug": ("August 2025 replay (NOAA GEFS)", "2025-08-14"),
+          "monsoon_2025_sep_gefs": ("September 2025 test (NOAA GEFS)", "2025-09-26")}
 RAIN_LEVELS = [0, 2.5, 15.6, 35.6, 64.5, 115.6, 204.5, 400]          # IMD rain categories (mm/24 h)
 RAIN_CMAP = ListedColormap(["#f7f7f7", "#c6dbef", "#6baed6", "#2171b5", "#fdae61", "#d7301f", "#67000d"])
 T = {
@@ -54,24 +58,24 @@ MAP_TITLES = {"efi": "EFI · how unusual is the forecast rain", "prop": "Propose
 
 st.set_page_config(page_title="VAYU-DRISHTI", page_icon="🌧️", layout="wide")
 cfg = load_config()
-out_dir = data_path(cfg, "outputs") / "replay" / "gefs" / EVENT
-replay_csv = out_dir / "talukas.csv"
-imd_csvs = sorted(data_path(cfg, "obs").glob("imd_rain_talukas_*.csv"))
-imd_ncs = sorted(data_path(cfg, "obs").glob("imd_rain_realtime_*.nc"))
-boundaries_path = data_path(cfg, "boundaries")
 DEMO = Path(__file__).resolve().parent / "demo_data"          # written by build_demo_data.py, for hosting
-if not replay_csv.exists() and (DEMO / "replay" / "talukas.csv").exists():
-    out_dir = DEMO / "replay"
-    replay_csv = out_dir / "talukas.csv"
+use_demo = not any((data_path(cfg, "outputs") / "replay" / "gefs" / e / "talukas.csv").exists() for e in EVENTS)
+if use_demo:
+    replay_dirs = {e: DEMO / "replay" / e for e in EVENTS}
     imd_csvs = sorted((DEMO / "obs").glob("imd_rain_talukas*.csv"))
     imd_ncs = sorted((DEMO / "obs").glob("imd_rain_realtime*.nc"))
     boundaries_path = DEMO / "boundaries" / "nanded_talukas_osm.gpkg"
-have_replay = replay_csv.exists() and boundaries_path.exists()
+else:
+    replay_dirs = {e: data_path(cfg, "outputs") / "replay" / "gefs" / e for e in EVENTS}
+    imd_csvs = sorted(data_path(cfg, "obs").glob("imd_rain_talukas_*.csv"))
+    imd_ncs = sorted(data_path(cfg, "obs").glob("imd_rain_realtime_*.nc"))
+    boundaries_path = data_path(cfg, "boundaries")
+available = [e for e in EVENTS if (replay_dirs[e] / "talukas.csv").exists()] if boundaries_path.exists() else []
 
 
 @st.cache_data
-def load_replay() -> pd.DataFrame:
-    return pd.read_csv(replay_csv)
+def load_replay(path: Path) -> pd.DataFrame:
+    return pd.read_csv(path)
 
 
 @st.cache_data
@@ -92,8 +96,8 @@ def load_imd_grid():
 
 
 @st.cache_resource
-def load_fields(init: str) -> xr.Dataset:
-    return xr.open_dataset(out_dir / f"{init}.nc").load()
+def load_fields(path: Path) -> xr.Dataset:
+    return xr.open_dataset(path).load()
 
 
 def nanded_crop(da: xr.DataArray) -> xr.DataArray:
@@ -132,8 +136,10 @@ def cap_zip(rows: list[pd.Series], reviewer: str) -> bytes:
 # ---------------- sidebar ----------------
 st.sidebar.markdown("### VAYU-DRISHTI")
 lang = st.sidebar.radio("Language / भाषा", ["English", "मराठी"], horizontal=True)
-mode = st.sidebar.radio("Data", ["August 2025 replay (NOAA GEFS)", "Synthetic demo"],
-                        index=0 if have_replay else 1, disabled=not have_replay)
+modes = [EVENTS[e][0] for e in available] + ["Synthetic demo"]
+mode = st.sidebar.radio("Data", modes, index=0)
+event = next((e for e in available if EVENTS[e][0] == mode), None)
+is_test = event == "monsoon_2025_sep_gefs"
 tx = T[lang]
 mr = lang == "मराठी"
 
@@ -155,17 +161,19 @@ if mode.startswith("Synthetic"):
     st.dataframe(rows.drop(columns=["reason_en", "reason_mr"]), use_container_width=True)
     st.stop()
 
-replay = load_replay()
+out_dir = replay_dirs[event]
+replay = load_replay(out_dir / "talukas.csv")
 imd = load_imd()
 talukas = load_talukas()
 inits = sorted(replay["init_date"].unique())
-init = st.sidebar.select_slider(tx["run"], options=inits, value="2025-08-14" if "2025-08-14" in inits else inits[0])
+init = st.sidebar.select_slider(tx["run"], options=inits,
+                                value=EVENTS[event][1] if EVENTS[event][1] in inits else inits[0])
 lead = st.sidebar.slider(tx["day"], 1, int(replay["lead_day"].max()), 1)
 st.sidebar.caption("Forecast day 1 = first 24 h after the 00 UTC run (05:30 IST to 05:30 IST next morning).")
 
 day_rows = replay[(replay["init_date"] == init) & (replay["lead_day"] == lead)].copy()
 rain_day = day_rows["valid_date"].iloc[0]
-fields = load_fields(init).sel(lead_day=lead)
+fields = load_fields(out_dir / f"{init}.nc").sel(lead_day=lead)
 
 tab_review, tab_event, tab_verify, tab_how = st.tabs(
     ["Forecaster review", "Event timeline", "Verification vs IMD", "How it works"])
@@ -203,7 +211,7 @@ with tab_review:
     style_axes(axes[2], talukas, f"{MAP_TITLES['obs']}, IMD date {pd.Timestamp(obs_date):%d %b}")
     fig.tight_layout()
     st.pyplot(fig)
-    st.caption("EFI: +1 = every member beyond anything GEFS forecast for this lead day in late Jul–mid Sep "
+    st.caption("EFI: +1 = every member beyond anything GEFS forecast for this lead day within ±15 days of this date in "
                "2021–24; 0 = a normal forecast. IMD panel: 24 h ending 08:30 IST; IMD's date stamp is "
                "unverified (±1 day). Forecast: NOAA GEFS via dynamical.org (CC BY 4.0). Observations: IMD "
                "real-time gridded rainfall (provisional). Boundaries © OpenStreetMap contributors (ODbL).")
@@ -307,6 +315,18 @@ with tab_event:
         st.pyplot(fig)
 
 # ---------------- verification ----------------
+LIMITS = {
+    "monsoon_2025_aug": "Honest limits: one month, one district, one model; colour thresholds were chosen on this "
+                        "same month (re-tested unchanged on September 2025: see that replay); skill fades after "
+                        "day 2; the late-August downpour (201 mm in Loha) was flagged only one day ahead. IMD data "
+                        "is provisional.",
+    "monsoon_2025_sep_gefs": "Out-of-sample result, honestly: 3 of the 4 heavy-rain taluka-days (Kandhar, Loha, "
+                             "Nanded on 27 Sep) were flagged 1-4 days ahead; Mahur's 81 mm on 11 Sep was missed. "
+                             "Day-1 proposals stayed green on every other day of the month, but for 26-27 Sep the EFI "
+                             "coloured all 16 talukas while only 3 got heavy rain (10 of 16 got at least 35.6 mm): "
+                             "too much area is warned. Only 4 heavy-rain taluka-days, so the scores are noisy. IMD "
+                             "data is provisional.",
+}
 with tab_verify:
     from vayu.replay import verify
 
@@ -325,13 +345,14 @@ with tab_verify:
             "False-alarm ratio (EFI)": v_efi["FAR"].round(2).astype(object).where(v_efi["FAR"].notna(), "–"),
         })
         st.dataframe(comp, hide_index=True, use_container_width=True)
-        d1 = v_efi.iloc[0]
-        st.success(f"Day 1: the fixed IMD threshold rule (≥ half the members ≥ 64.5 mm) caught 0 of "
-                   f"{int(d1.heavy_taluka_days)} heavy-rain taluka-days, because GEFS at 25 km under-forecasts amounts. "
-                   f"Comparing each forecast with GEFS's own climate caught {int(d1.detected)} of {int(d1.heavy_taluka_days)}.")
-        st.warning("Honest limits: one month, one district, one model; colour thresholds were chosen on this same "
-                   "month (to be re-tested on September 2025 with NCMRWF NEPS-G); skill fades after day 2; the "
-                   "late-August downpour (201 mm in Loha) was flagged only one day ahead. IMD data is provisional.")
+        d1, a1 = v_efi.iloc[0], v_abs.iloc[0]
+        st.success(f"Day 1: the fixed IMD threshold rule (≥ half the members ≥ 64.5 mm) caught {int(a1.detected)} of "
+                   f"{int(d1.heavy_taluka_days)} heavy-rain taluka-days. Comparing each forecast with GEFS's own "
+                   f"climate caught {int(d1.detected)} of {int(d1.heavy_taluka_days)}.")
+        if is_test:
+            st.info("Out-of-sample test: the EFI colour thresholds (yellow ≥ 0.6, orange ≥ 0.75, red ≥ 0.9) were "
+                    "chosen on August 2025 and are applied to September unchanged.")
+        st.warning(LIMITS[event])
 
 # ---------------- how it works ----------------
 with tab_how:
@@ -354,5 +375,5 @@ system), marked status=Test while in shadow mode.
 
 **5 · Verify.** Every proposal is scored against IMD's observed gridded rainfall.
 
-Runs on a student laptop: the whole August replay (23 runs × 10 days × 16 talukas) takes about 75 seconds.
+Runs on a student laptop: a month's replay (23–25 runs × 10 days × 16 talukas) takes about 75–90 seconds.
 """)

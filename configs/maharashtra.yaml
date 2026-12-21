@@ -21,6 +21,13 @@ events:
       stays below ~51 mm/day per Nanded taluka.
     source: ncmrwf            # NCMRWF has all of September 2025 in TIGGE
     init_dates: ["2025-09-12", "2025-09-27"]
+  monsoon_2025_sep_gefs:
+    description: >-
+      Out-of-sample test of the August-tuned EFI colour rules: the same September window as monsoon_2025_sep,
+      but from NOAA GEFS (no account needed), scored against GEFS's own climate. Runs from 5 Sep give
+      10-day leads into the 15-16 Sep rain; runs to 29 Sep give day-1 forecasts for 27-28 Sep.
+    source: gefs
+    init_dates: ["2025-09-05", "2025-09-29"]
   monsoon_2025_aug:
     description: >-
       Season's heaviest Nanded rain. 15-18 Aug incl. the Mukhed/Mukramabad cloudburst (~206 mm reported;

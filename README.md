@@ -13,7 +13,9 @@ uv run vayu boundaries                     # Nanded's 16 talukas from OpenStreet
 uv run vayu obs-rain --start 2025-06-01 --end 2025-09-30   # IMD real-time rain (provisional) per taluka
 uv run pytest
 uv run vayu replay --event monsoon_2025_aug   # EFI + taluka proposals for every August run (~75 s)
-uv run streamlit run dashboard/app.py      # August 2025 replay, IMD observations, approval -> CAP
+uv run vayu replay --event monsoon_2025_sep_gefs   # September test, August's thresholds unchanged (~90 s)
+uv run python dashboard/build_demo_data.py    # refresh the hosted app's data bundle (dashboard/demo_data/)
+uv run streamlit run dashboard/app.py      # Aug + Sep 2025 replays, IMD observations, approval -> CAP
 ```
 
 Need TempestExtremes (rain-system tracking)? Use conda/micromamba instead: see `environment.yml`.
@@ -81,8 +83,9 @@ dashboard/    Streamlit forecaster review
 |---|---|
 | EFI/SOT, climate windows, IMD rain/heat rules, colour proposals, reasons, CAP 1.2, conservation, scores | implemented + unit tests |
 | ECDS fetch, GRIB -> Zarr | written and tested on synthetic GRIB; **not yet run against real ECDS data** |
-| Dashboard | August 2025 replay: EFI map, taluka proposals (EN/MR), IMD observed rain, approve -> CAP zip, event timeline, verification tab. Synthetic mode kept for testing |
+| Dashboard | Hosted at https://vayu-drishti-nanded.streamlit.app (redeploys on push; reads `dashboard/demo_data/`). August replay and September test: EFI map, taluka proposals (EN/MR), IMD observed rain, approve -> CAP zip, event timeline, verification tab. Synthetic mode kept for testing |
 | Taluka boundaries | `vayu boundaries`: 16 Nanded talukas from OSM with Marathi names, validated against the Collector's list (100 % district coverage, no overlaps) |
 | IMD rainfall (truth) | `vayu obs-rain`: Jun–Sep 2025 real-time 0.25° grid, all 122 days, area-weighted per taluka. **Provisional**; the IMD date convention is still to confirm |
-| August 2025 replay (GEFS) | 23 GEFS runs (7–29 Aug) + 212 climate runs (2021–24) from dynamical.org. `vayu replay`: EFI/SOT vs GEFS's own climate (3,844 samples per cell). Day 1, ±1 day vs IMD: EFI proposals caught 19 of 30 heavy-rain taluka-days (FAR 0.53); fixed mm thresholds caught 0. Thresholds chosen on August itself: re-test on September |
+| August 2025 replay (GEFS) | 23 GEFS runs (7–29 Aug) + 212 climate runs (2021–24) from dynamical.org. `vayu replay`: EFI/SOT vs GEFS's own climate (3,844 samples per cell). Day 1, ±1 day vs IMD: EFI proposals caught 19 of 30 heavy-rain taluka-days (FAR 0.53); fixed mm thresholds caught 0. Thresholds chosen on August itself |
+| September 2025 test (GEFS) | 25 runs (5–29 Sep), August's EFI thresholds unchanged. IMD had only 4 heavy-rain taluka-days: EFI caught 3 (Kandhar, Loha, Nanded on 27 Sep, 1–4 days ahead), missed Mahur (11 Sep); fixed mm thresholds caught 0. Day 1 stayed green except 26 Sep, when all 16 talukas were coloured but only 3 got heavy rain (10 got ≥ 35.6 mm): FAR 0.81, too much area warned. Day-1 forecast vs IMD correlates best with IMD's *next* date (0.59 vs 0.32), as in August |
 | TempestExtremes tracking, U-Net downscaler, verification report | to do |
