@@ -169,10 +169,11 @@ def best_day_shift(replay: pd.DataFrame, imd: pd.DataFrame, shifts=(-1, 0, 1), l
 
 
 def verify(replay: pd.DataFrame, imd: pd.DataFrame, threshold_mm: float = 64.5, tolerance_days: int = 1,
-           flag: str = "colour") -> pd.DataFrame:
+           flag: "str | pd.Series" = "colour") -> pd.DataFrame:
     """POD/FAR per lead day for taluka proposals against IMD heavy rain (taluka area mean ≥ threshold).
 
-    `flag="colour"`: any non-green proposal; `flag="absolute"`: the fixed-threshold rule alone (P(heavy) ≥ 0.5).
+    `flag="colour"`: any non-green proposal; `flag="absolute"`: the fixed-threshold rule alone (P(heavy) ≥ 0.5);
+    or a boolean Series aligned with `replay` (a candidate warning rule, see vayu.tune).
     Because IMD's date stamp is unverified, a forecast for rain day D counts as a hit if IMD is heavy on
     any date D-tol..D+tol (same taluka), and an observed heavy day is a miss only if no forecast of that
     lead flags the taluka within the same window.
@@ -181,7 +182,10 @@ def verify(replay: pd.DataFrame, imd: pd.DataFrame, threshold_mm: float = 64.5, 
     heavy = {(r.taluka, pd.Timestamp(r.date)) for r in obs.itertuples()}
     df = replay.copy()
     df["d"] = pd.to_datetime(df["valid_date"])
-    df["f"] = (df["colour"] != "green") if flag == "colour" else (df["p_heavy"] >= 0.5)
+    if isinstance(flag, pd.Series):
+        df["f"] = flag.to_numpy(dtype=bool)
+    else:
+        df["f"] = (df["colour"] != "green") if flag == "colour" else (df["p_heavy"] >= 0.5)
     lo, hi = df["d"].min(), df["d"].max()
     shifts = [pd.Timedelta(days=k) for k in range(-tolerance_days, tolerance_days + 1)]
     rows = []
@@ -195,4 +199,27 @@ def verify(replay: pd.DataFrame, imd: pd.DataFrame, threshold_mm: float = 64.5, 
                      "heavy_taluka_days": len(events), "detected": detected,
                      "POD": detected / len(events) if events else np.nan,
                      "FAR": 1 - hits_f / len(flagged) if flagged else np.nan})
+    return pd.DataFrame(rows)
+
+
+def verify_district(replay: pd.DataFrame, imd: pd.DataFrame, threshold_mm: float = 64.5,
+                    tolerance_days: int = 1) -> pd.DataFrame:
+    """District-level POD/FAR per lead day, the way district warnings are judged: a district-day is
+    warned if any taluka is non-green, and an event if IMD shows heavy rain in any taluka. Same ±tol-day
+    window as `verify`. Days after the last IMD date are left out."""
+    obs = imd.assign(date=pd.to_datetime(imd["date"]))
+    heavy_dates = set(obs.loc[obs["mean_mm"] >= threshold_mm, "date"])
+    last_obs = obs["date"].max()
+    df = replay.assign(d=pd.to_datetime(replay["valid_date"]), f=replay["colour"] != "green")
+    shifts = [pd.Timedelta(days=k) for k in range(-tolerance_days, tolerance_days + 1)]
+    rows = []
+    for lead, g in df.groupby("lead_day"):
+        warned = g.groupby("d")["f"].any()
+        warned = warned[warned.index <= last_obs]
+        event = pd.Series({d: any(d + s in heavy_dates for s in shifts) for d in warned.index}, dtype=bool)
+        hits, fa, miss = int((warned & event).sum()), int((warned & ~event).sum()), int((~warned & event).sum())
+        rows.append({"lead_day": lead, "district_days_warned": int(warned.sum()), "hits": hits,
+                     "false_alarms": fa, "misses": miss,
+                     "POD": hits / (hits + miss) if hits + miss else np.nan,
+                     "FAR": fa / (hits + fa) if hits + fa else np.nan})
     return pd.DataFrame(rows)

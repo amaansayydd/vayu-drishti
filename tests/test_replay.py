@@ -48,3 +48,31 @@ def test_verify_tolerance_window():
     assert v["heavy_taluka_days"] == 2 and v["detected"] == 1              # B missed
     v0 = verify(replay, imd, tolerance_days=0).iloc[0]
     assert v0["detected"] == 0
+
+
+def test_district_summary_wide_and_named():
+    from vayu.alert.district import district_summary
+
+    def row(u, c):
+        return {"unit": u, "unit_mr": u + "-mr", "colour": c, "valid_date": "2025-09-26"}
+
+    wide = district_summary([row("A", "orange"), row("B", "yellow"), row("C", "green")], "Nanded", "नांदेड")
+    assert wide["colour"] == "orange" and wide["wide"] and wide["n_flagged"] == 2
+    assert "cannot pinpoint" in wide["text_en"] and "नांदेड" in wide["text_mr"]
+    few = district_summary([row("A", "yellow"), row("B", "green"), row("C", "green")], "Nanded", "नांदेड")
+    assert not few["wide"] and "in A." in few["text_en"] and "A-mr" in few["text_mr"]
+    none = district_summary([row("A", "green")], "Nanded", "नांदेड")
+    assert none["colour"] == "green" and "no warning" in none["text_en"]
+
+
+def test_verify_district_counts_any_taluka():
+    import pandas as pd
+
+    from vayu.replay import verify_district
+
+    rep = pd.DataFrame({"unit": ["A", "B", "A", "B"], "lead_day": 1,
+                        "valid_date": ["2025-09-26", "2025-09-26", "2025-09-20", "2025-09-20"],
+                        "colour": ["orange", "green", "yellow", "green"]})
+    imd = pd.DataFrame({"date": ["2025-09-27", "2025-09-10"], "taluka": ["B", "A"], "mean_mm": [80.0, 70.0]})
+    v = verify_district(rep, imd).iloc[0]
+    assert (v["hits"], v["false_alarms"], v["misses"]) == (1, 1, 0)   # 26 Sep verified via B on 27 Sep

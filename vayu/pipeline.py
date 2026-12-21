@@ -44,6 +44,7 @@ def propose_rain(
         q99 = 0.5 * (clim_q[int(0.99 * n) - 1] + clim_q[int(0.99 * n)])
         sot_unit = unit_stat(sot(rain24, q90, q99), mask, n_units, "max")
         p_above_q90 = unit_probabilities(rain24 >= q90, mask, n_units)
+        p_above_q99 = unit_probabilities(rain24 >= q99, mask, n_units)
 
     rows = []
     for u, name in enumerate(unit_names):
@@ -69,6 +70,7 @@ def propose_rain(
         rows.append({
             **asdict(prop),
             **{f"p_{c}": float(probs[c][u]) for c in probs},
+            **({"p_above_q90": float(p_above_q90[u]), "p_above_q99": float(p_above_q99[u])} if efi_rules else {}),
             "reason_en": reason(prop, "en"),
             "reason_mr": reason(prop, "mr"),
             "status": "proposed",

@@ -194,6 +194,12 @@ with tab_review:
     c[2].metric("Model-climate sample", f"{n_clim:,}", "past GEFS forecasts / cell", delta_color="off")
     c[3].metric("Non-green proposals", int((day_rows["colour"] != "green").sum()), "of 16 talukas", delta_color="off")
 
+    from vayu.alert.district import district_summary
+
+    summ = district_summary(day_rows.to_dict("records"), "Nanded", "नांदेड")
+    box = {"green": st.info, "yellow": st.warning, "orange": st.warning, "red": st.error}[summ["colour"]]
+    box(("**जिल्हा सारांश:** " + summ["text_mr"]) if mr else ("**District summary:** " + summ["text_en"]))
+
     imd_shift = st.radio("IMD date shown", [0, 1], horizontal=True,
                          format_func=lambda k: "same date as rain day" if k == 0 else "next date (IMD's 24 h ends 08:30 IST next morning)")
     obs_date = (pd.Timestamp(rain_day) + pd.Timedelta(days=imd_shift)).strftime("%Y-%m-%d")
@@ -331,7 +337,8 @@ LIMITS = {
                              "Nanded on 27 Sep) were flagged 1-4 days ahead; Mahur's 81 mm on 11 Sep was missed. "
                              "Day-1 proposals stayed green on every other day of the month, but for 26-27 Sep the EFI "
                              "coloured all 16 talukas while only 3 got heavy rain (10 of 16 got at least 35.6 mm): "
-                             "too much area is warned. Only 4 heavy-rain taluka-days, so the scores are noisy. IMD "
+                             "too much area is warned at taluka level, though the district warning came true (table above). "
+                             "Only 4 heavy-rain taluka-days, so the scores are noisy. IMD "
                              "data is provisional.",
 }
 with tab_verify:
@@ -352,6 +359,22 @@ with tab_verify:
             "False-alarm ratio (EFI)": v_efi["FAR"].round(2).astype(object).where(v_efi["FAR"].notna(), "–"),
         })
         st.dataframe(comp, hide_index=True, use_container_width=True)
+
+        from vayu.replay import verify_district
+
+        vd = verify_district(replay, imd)
+        st.markdown("**District level** (how district warnings are judged): a day counts as warned if any taluka "
+                    "is coloured, and as a hit if IMD shows heavy rain in any Nanded taluka within ±1 day.")
+        st.dataframe(pd.DataFrame({
+            "Forecast day": vd["lead_day"], "District-days warned": vd["district_days_warned"],
+            "Came true": vd["hits"], "False alarms": vd["false_alarms"], "Missed": vd["misses"],
+            "POD": vd["POD"].round(2),
+            "FAR": vd["FAR"].round(2).astype(object).where(vd["FAR"].notna(), "–"),
+        }), hide_index=True, use_container_width=True)
+        st.caption("Taluka-level false alarms are mostly about *where*, not *whether*: at 25 km the forecast "
+                   "sees a district-wide signal but cannot place the patchy downpours. So when most talukas "
+                   "are flagged, the district summary says 'heavy rain likely at a few places' instead of "
+                   "implying every taluka will get it. Rules tried and rejected: see docs/false_alarms.md.")
         d1, a1 = v_efi.iloc[0], v_abs.iloc[0]
         st.success(f"Day 1: the fixed IMD threshold rule (≥ half the members ≥ 64.5 mm) caught {int(a1.detected)} of "
                    f"{int(d1.heavy_taluka_days)} heavy-rain taluka-days. Comparing each forecast with GEFS's own "
