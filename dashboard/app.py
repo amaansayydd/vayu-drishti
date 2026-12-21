@@ -73,14 +73,20 @@ else:
 available = [e for e in EVENTS if (replay_dirs[e] / "talukas.csv").exists()] if boundaries_path.exists() else []
 
 
+def _stamp(path: Path) -> float:
+    """File modification time: passed to the cached loaders so a refreshed data file is never served stale
+    (on Streamlit Cloud a push can update files without restarting the process that holds the cache)."""
+    return path.stat().st_mtime if path.exists() else 0.0
+
+
 @st.cache_data
-def load_replay(path: Path) -> pd.DataFrame:
+def load_replay(path: Path, stamp: float) -> pd.DataFrame:
     return pd.read_csv(path)
 
 
 @st.cache_data
-def load_imd() -> pd.DataFrame | None:
-    return pd.read_csv(imd_csvs[-1]) if imd_csvs else None
+def load_imd(path: Path | None, stamp: float) -> pd.DataFrame | None:
+    return pd.read_csv(path) if path else None
 
 
 @st.cache_resource
@@ -91,12 +97,12 @@ def load_talukas():
 
 
 @st.cache_resource
-def load_imd_grid():
-    return xr.open_dataset(imd_ncs[-1])["rain"].load() if imd_ncs else None
+def load_imd_grid(path: Path | None, stamp: float):
+    return xr.open_dataset(path)["rain"].load() if path else None
 
 
 @st.cache_resource
-def load_fields(path: Path) -> xr.Dataset:
+def load_fields(path: Path, stamp: float) -> xr.Dataset:
     return xr.open_dataset(path).load()
 
 
@@ -162,8 +168,9 @@ if mode.startswith("Synthetic"):
     st.stop()
 
 out_dir = replay_dirs[event]
-replay = load_replay(out_dir / "talukas.csv")
-imd = load_imd()
+replay = load_replay(out_dir / "talukas.csv", _stamp(out_dir / "talukas.csv"))
+imd_csv = imd_csvs[-1] if imd_csvs else None
+imd = load_imd(imd_csv, _stamp(imd_csv) if imd_csv else 0.0)
 talukas = load_talukas()
 inits = sorted(replay["init_date"].unique())
 init = st.sidebar.select_slider(tx["run"], options=inits,
@@ -173,7 +180,7 @@ st.sidebar.caption("Forecast day 1 = first 24 h after the 00 UTC run (05:30 IST 
 
 day_rows = replay[(replay["init_date"] == init) & (replay["lead_day"] == lead)].copy()
 rain_day = day_rows["valid_date"].iloc[0]
-fields = load_fields(out_dir / f"{init}.nc").sel(lead_day=lead)
+fields = load_fields(out_dir / f"{init}.nc", _stamp(out_dir / f"{init}.nc")).sel(lead_day=lead)
 
 tab_review, tab_event, tab_verify, tab_how = st.tabs(
     ["Forecaster review", "Event timeline", "Verification vs IMD", "How it works"])
@@ -201,7 +208,7 @@ with tab_review:
     label_talukas(axes[1], talukas)
     style_axes(axes[1], talukas, MAP_TITLES["prop"])
 
-    grid = load_imd_grid()
+    grid = load_imd_grid(imd_ncs[-1] if imd_ncs else None, _stamp(imd_ncs[-1]) if imd_ncs else 0.0)
     if grid is not None and np.datetime64(obs_date) in grid["time"].values:
         o = nanded_crop(grid.sel(time=obs_date))
         im = axes[2].pcolormesh(o.longitude, o.latitude, o, cmap=RAIN_CMAP,
