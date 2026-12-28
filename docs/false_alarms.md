@@ -84,4 +84,4 @@ Taluka-days from the same storm are not independent, so treat small differences 
 - **District hits are lenient.** On 22 Jul Kinwat was flagged; Nanded taluka got the rain, Kinwat 5 mm.
 - **The fixed 64.5 mm rule is a weak rival.** Plain forecast rain ranks days about as well as the EFI. The EFI
   wins against 64.5 mm because it corrects for the model being too dry. A bias-corrected millimetre rule would
-  do that too, and is the baseline to beat before claiming the EFI itself adds skill.
+  do that too. It has since been built: the EFI is not shown to beat it. See [corrected_mm_rule.md](corrected_mm_rule.md).

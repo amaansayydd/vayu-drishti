@@ -364,25 +364,37 @@ def season_table(stamps: tuple[tuple[str, float], ...], imd: pd.DataFrame) -> pd
     for e, _ in stamps:
         rep = pd.read_csv(replay_dirs[e] / "talukas.csv")
         rep = rep[rep["lead_day"] == 1]
+        c = pd.read_csv(replay_dirs[e] / "corrected_mm.csv")
+        c = rep.merge(c, on=["init_date", "valid_date", "lead_day", "unit"], how="left", validate="1:1")
         v, a, d = verify(rep, imd).iloc[0], verify(rep, imd, flag="absolute").iloc[0], verify_district(rep, imd).iloc[0]
+        c = verify(c, imd, flag=c["warn_corrected_matched"].eq(True)).iloc[0]
         out.append({"Replay": EVENTS[e][0].split(" (")[0], "Heavy-rain taluka-days": int(v["heavy_taluka_days"]),
-                    "Caught · EFI": int(v["detected"]), "Caught · fixed mm": int(a["detected"]),
-                    "Taluka warnings": int(v["flags"]), "False": int(v["flags"] - v["flags_near_heavy_rain"]),
-                    "District-days warned": int(d["district_days_warned"]), "Came true": int(d["hits"]),
+                    "Caught · EFI": int(v["detected"]), "Caught · corrected mm": int(c["detected"]),
+                    "False · EFI": int(v["flags"] - v["flags_near_heavy_rain"]),
+                    "False · corrected mm": int(c["flags"] - c["flags_near_heavy_rain"]),
+                    "Caught · fixed mm": int(a["detected"]),
+                    "District-days warned · EFI": int(d["district_days_warned"]), "Came true": int(d["hits"]),
                     "District-days missed": int(d["misses"])})
     df = pd.DataFrame(out)
-    return pd.concat([df, pd.DataFrame([{"Replay": "All", **df.drop(columns="Replay").sum().to_dict()}])], ignore_index=True)
+    tests = df[[e != "monsoon_2025_aug" for e, _ in stamps]]
+    totals = [{"Replay": name, **part.drop(columns="Replay").sum().to_dict()}
+              for name, part in (("Tests only (not August)", tests), ("All", df)) if len(part)]
+    return pd.concat([df, pd.DataFrame(totals)], ignore_index=True)
 with tab_verify:
     from vayu.replay import verify
 
     if imd is not None:
         st.markdown("**All 2025 replays, forecast day 1.** August chose the colour rules, September was used to compare "
                     "rules, and June–July is the only fully untouched test.")
-        st.dataframe(season_table(tuple((e, _stamp(replay_dirs[e] / "talukas.csv")) for e in available), imd),
+        st.dataframe(season_table(tuple((e, _stamp(replay_dirs[e] / "talukas.csv")
+                                         + _stamp(replay_dirs[e] / "corrected_mm.csv")) for e in available), imd),
                      hide_index=True, use_container_width=True)
-        st.caption("The fixed rule is a weak rival: 64.5 mm is simply too high for a model this dry. Ranked without any "
-                   "cut-off, GEFS's plain rain amount separates heavy-rain days about as well as the EFI does, so a "
-                   "bias-corrected millimetre rule is the fairer comparison and is still to be built.")
+        st.caption("**Corrected mm** is the fair rival: GEFS rain adjusted for being too dry (40 mm in GEFS stands for "
+                   "64.5 mm), fitted on August and set to warn about as often as the EFI there. On the two tests both "
+                   "rules caught 4 of 11; the EFI gave fewer false warnings (14 against 38), but 16 of those 38 came "
+                   "from one day, 25 July. Without cut-offs the two rank days equally well within the uncertainty, so "
+                   "the EFI is not shown to be better. The fixed 64.5 mm rule is a weak rival: too high for a model "
+                   "this dry. Details: docs/corrected_mm_rule.md.")
         st.markdown(f"### {EVENTS[event][0]}")
         st.markdown("**Heavy-rain taluka-days** (IMD taluka mean ≥ 64.5 mm) in the replay window, and how many "
                     "the proposals caught. A flag counts as a hit if IMD shows heavy rain in that taluka within ±1 day.")

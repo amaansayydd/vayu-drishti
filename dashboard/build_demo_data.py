@@ -1,5 +1,5 @@
 """Copy the few files the dashboard needs into dashboard/demo_data/, so it can run where data/ does not exist
-(Streamlit Community Cloud). Run after `vayu replay` for each event in EVENTS:
+(Streamlit Community Cloud). Run after `vayu replay` for each event in EVENTS and `vayu corrected-mm`:
 
     uv run python dashboard/build_demo_data.py
 
@@ -40,7 +40,9 @@ def main() -> None:
             print(f"skipped {event}: no replay on disk")
             continue
         (OUT / "replay" / event).mkdir()
-        shutil.copy2(src / "talukas.csv", OUT / "replay" / event / "talukas.csv")
+        for name in ("talukas.csv", "corrected_mm.csv"):     # the second comes from `vayu corrected-mm`
+            if (src / name).exists():
+                shutil.copy2(src / name, OUT / "replay" / event / name)
         for f in sorted(src.glob("*.nc")):          # the dashboard only draws the EFI over Nanded
             with xr.open_dataset(f) as ds:
                 ds[["efi"]].sel(**box).to_netcdf(OUT / "replay" / event / f.name)
