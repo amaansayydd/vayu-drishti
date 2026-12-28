@@ -4,7 +4,12 @@
 raining too little? The old comparison, against a fixed 64.5 mm, could not answer that: GEFS almost never
 reaches 64.5 mm at 25 km, so that rule never fires.
 
-## Method, fixed before scoring (28 Dec 2026)
+**Answer so far (28 Dec 2026): not shown.** With the correction learned from 2021–24, the EFI ranks days somewhat better
+than the corrected rule, but the interval just includes 0. GEFS's plain mean rain, uncorrected, ranks them as well as the
+EFI. What the EFI did do on the tests is give fewer false warnings with a cut-off chosen in August. The final result is
+in the last section; the first version, fitted on August alone, comes before it.
+
+## First version: fitted on August. Method, fixed before scoring (28 Dec 2026)
 
 Committed with the code before the rule was run on any forecast. Already known at that point, so this is not a
 blind test: EFI scores for all three periods, and that GEFS's plain mean rain ranks days about as well as the EFI
@@ -24,10 +29,10 @@ blind test: EFI scores for all three periods, and that GEFS's plain mean rain ra
    If the interval includes 0, we say the EFI has **not been shown** to beat the corrected rule.
 6. EFI colours, cut-offs and dashboard proposals stay as they are whatever this shows.
 
-## Result
+## First version: result
 
 **The EFI has not been shown to beat the corrected rule.** Method committed in `a5999a1`; reproduce with
-`uv run vayu corrected-mm` (about 4 s).
+`uv run vayu corrected-mm --fit august` (about 4 s).
 
 In August, 40 mm in GEFS stood for 64.5 mm in IMD's data (day 1). Matching the EFI's 57 August warnings gave a
 cut-off of 7 of 31 members (53 warnings, the closest possible).
@@ -59,7 +64,6 @@ The correction itself does not travel well: fitted on other months, 64.5 mm woul
 (June–July) in GEFS. The EFI needs no rainfall observations to set up, which is a practical advantage, not a skill one.
 
 **Limits:** 11 heavy-rain taluka-days from a handful of storms, provisional IMD data, one model, one district.
-**To settle it:** fit the correction on IMD's 2021–24 rainfall, the EFI's own climate years, and score more seasons.
 
 ## Refit on 2021–24: method, fixed before scoring (28 Dec 2026)
 
@@ -79,3 +83,41 @@ all, only 6 of them in August). The refitted rule had not been scored.
    0, the EFI is still not shown to be better; if it lies entirely below 0, the corrected rule is better and we say so.
 
 Limits known in advance: IMD's 2021–24 data is the final product, 2025 is the provisional one, and they may differ.
+
+## Refit on 2021–24: result
+
+**By the rule set in advance, the EFI is still not shown to be better.** Method committed in `5423c9b`; reproduce with
+`uv run vayu obs-years` and `uv run vayu corrected-mm` (about 11 s).
+
+| Day-1 AUC (0.5 = chance) | EFI | Corrected mm | Plain mean rain | EFI minus corrected (95 % interval) |
+|---|---|---|---|---|
+| **All three periods (deciding)** | 0.81 | 0.71 | 0.82 | **+0.10 (−0.01 to +0.20)** |
+| Two tests alone | 0.67 | 0.61 | 0.70 | +0.06 (−0.10 to +0.28) |
+| All three, ±15-day window fit (second version) | 0.81 | 0.63 | 0.82 | +0.19 (+0.02 to +0.26) |
+
+The second version's interval excludes 0, but it was not the deciding one, and a correction fitted on so few heavy days is
+a weak rival. AUC over all three periods is higher than within any one because August was both wetter and forecast wetter.
+
+**Plain mean rain matches the EFI** (exploratory): EFI minus mean rain is −0.01 (−0.05 to +0.02). So the EFI's lead over the
+corrected rule is not evidence that comparing with the model's climate helps. The corrected rule counts members above one
+amount, and on 45 % of the heavy-rain cases no member gets there (84 % of all cases), so it cannot tell those apart.
+
+| Day 1, matched to August's 57 EFI warnings | EFI: caught / warnings / false | Corrected mm | Plain mean ≥ 28 mm (exploratory) |
+|---|---|---|---|
+| August (sets the cut-offs, not a test) | 19 of 30 / 57 / 30 | 17 of 30 / 56 / 37 | 19 of 30 / 57 / 32 |
+| September | 3 of 4 / 16 / 13 | 3 of 4 / 13 / 10 | 3 of 4 / 15 / 12 |
+| June–July | 1 of 7 / 2 / 1 | 1 of 7 / 35 / 34 | 1 of 7 / 26 / 25 |
+| **Two tests together** | **4 of 11 / 18 / 14** | **4 of 11 / 48 / 44** | **4 of 11 / 41 / 37** |
+
+- **The EFI's best case:** set in August, both millimetre rules over-warn in July, when that much rain in GEFS is more
+  normal (its climate's 99th percentile is 86 mm on 22–26 July, 56 mm in the August replay); the EFI adjusts for that. But 31 of the corrected rule's 44 false warnings fall in one wet spell,
+  22–26 July, so this is one episode, not a pattern.
+- **The cost:** the corrected rule caught 4 of 7 (day 2) and 2 of 7 (day 3) in June–July, with 43 and 16 false warnings. The
+  EFI caught none.
+- **Half of members** (nothing chosen on 2025): 1 of 41 caught. Correcting the amounts alone does not give a usable rule; it
+  also needs a low member share (here 4 of 31).
+- **The correction varies by year:** 64.5 mm corresponds to 46 mm in GEFS over the four years, but 36 mm in 2022 alone and
+  62 mm in 2024.
+
+**To settle it:** score both rules on 2021–24 as well, holding out each year in turn. IMD has 194 heavy-rain taluka-days there,
+against 41 in the 2025 periods, and all the data is already on disk.

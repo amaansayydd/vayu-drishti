@@ -53,7 +53,7 @@ plainly what is not done yet.
 > percentile, and the EFI is 0.78."
 - Click **IMD date shown → next date**. The right-hand map changes to 15 Aug.
 > "And this is what IMD actually recorded: heavy rain in several talukas, 119 mm in Mudkhed. Note that the
-> model itself only forecast about 38 mm. Raw amounts would have shown nothing; the EFI shows a warning."
+> model itself only forecast about 38 mm. Against IMD's 64.5 mm threshold that raises nothing; the EFI raises a warning."
 - Switch the language to **मराठी**.
 > "Reasons are generated in Marathi as well, for district and taluka officials."
   *(Optional: read the first Marathi reason aloud.)*
@@ -102,7 +102,7 @@ plainly what is not done yet.
 | 28 Aug run, day 1 | Mukhed orange (EFI 0.80, 29/31 members). IMD 29 Aug: district mean 126 mm, Loha 201 mm, wettest cell 252 mm |
 | Day-1 verification (±1 day) | Fixed mm rule: **0 / 30**. EFI proposals: **19 / 30** heavy-rain taluka-days, false-alarm ratio 0.53 |
 | Later tests, day 1, same rules | September: **3 / 4** caught, 13 of 16 warnings false. June–July (untouched): **1 / 7** caught. All three periods: **23 / 41** |
-| EFI vs bias-corrected mm rule, two tests, day 1 | Both caught **4 / 11**; false warnings 14 (EFI) vs 38, 16 of them on one day. Ranking skill the same within the uncertainty |
+| EFI vs bias-corrected mm rule, two tests, day 1 | Both caught **4 / 11**; false warnings 14 (EFI) vs 44, mostly one wet spell (22–26 July). Ranking of days: not shown to differ |
 | Runtime | September ≈ 20 s, June–July (67 runs) ≈ 40 s on a laptop, four cores |
 
 ## Do not say
@@ -110,7 +110,7 @@ plainly what is not done yet.
 - That it is operational, or that IMD uses it. It is a prototype in shadow mode.
 - "19 of 30" on its own. Always add 3 of 4 (September) and 1 of 7 (June–July).
 - That the EFI beats millimetre forecasts in general. It beats a fixed 64.5 mm rule. Against a
-  bias-corrected rule it is not shown to be better.
+  bias-corrected rule it is not shown to be better, and GEFS's plain mean rain ranks days as well as the EFI.
 - That the NCMRWF replay is done. It is not run yet; every result here is from NOAA GEFS.
 - That the colour thresholds are validated. They were chosen on August and did poorly on June–July.
 - That the forecast "predicted 201 mm". It flagged *unusual* rain one day ahead; GEFS itself forecast ~45 mm.

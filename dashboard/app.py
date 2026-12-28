@@ -389,12 +389,12 @@ with tab_verify:
         st.dataframe(season_table(tuple((e, _stamp(replay_dirs[e] / "talukas.csv")
                                          + _stamp(replay_dirs[e] / "corrected_mm.csv")) for e in available), imd),
                      hide_index=True, use_container_width=True)
-        st.caption("**Corrected mm** is the fair rival: GEFS rain adjusted for being too dry (40 mm in GEFS stands for "
-                   "64.5 mm), fitted on August and set to warn about as often as the EFI there. On the two tests both "
-                   "rules caught 4 of 11; the EFI gave fewer false warnings (14 against 38), but 16 of those 38 came "
-                   "from one day, 25 July. Without cut-offs the two rank days equally well within the uncertainty, so "
-                   "the EFI is not shown to be better. The fixed 64.5 mm rule is a weak rival: too high for a model "
-                   "this dry. Details: docs/corrected_mm_rule.md.")
+        st.caption("**Corrected mm** is the fair rival: GEFS rain adjusted for being too dry (46 mm in GEFS stands for "
+                   "64.5 mm, learned from IMD's 2021–24 rain) and set to warn about as often as the EFI in August. On the "
+                   "two tests both rules caught 4 of 11; the EFI gave fewer false warnings (14 against 44), but nearly all "
+                   "of the difference is one wet spell, 22–26 July. Without cut-offs, the EFI is not shown to rank days "
+                   "better than the corrected rule, and GEFS's plain mean rain ranks them as well as the EFI. The fixed "
+                   "64.5 mm rule is a weak rival: too high for a model this dry. Details: docs/corrected_mm_rule.md.")
         st.markdown(f"### {EVENTS[event][0]}")
         st.markdown("**Heavy-rain taluka-days** (IMD taluka mean ≥ 64.5 mm) in the replay window, and how many "
                     "the proposals caught. A flag counts as a hit if IMD shows heavy rain in that taluka within ±1 day.")
