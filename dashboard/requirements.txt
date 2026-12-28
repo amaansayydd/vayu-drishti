@@ -1,6 +1,6 @@
 # Dependencies for hosting the dashboard alone (Streamlit Community Cloud reads this file because it sits
 # next to app.py). The full pipeline uses pyproject.toml / uv.lock instead.
-streamlit>=1.38
+streamlit==1.68.0   # pinned: the app uses use_container_width, which a later release removes
 numpy>=1.26
 scipy>=1.11
 pandas>=2.1

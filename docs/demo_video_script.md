@@ -77,20 +77,20 @@ plainly what is not done yet.
 ### 6 · Verification (3:30–4:05), tab "Verification vs IMD"
 > "We score every proposal against IMD's observed rainfall. On day 1, the fixed millimetre rule caught
 > 0 of 30 heavy-rain taluka-days. Our EFI proposals caught 19 of 30. About half of the flags were false
-> alarms, which is why a forecaster reviews each one. Beyond day 2 the skill drops, and we show that too."
+> alarms, which is why a forecaster reviews each one. Then we froze the rules and tested other months: 3 of 4
+> in September, but only 1 of 7 in June and July. It sees big spells better than small ones, and we show that."
 - Optional, terminal: run `uv run vayu replay --event monsoon_2025_aug`.
-> "The whole month, 23 forecasts × 10 days × 16 talukas, re-runs in about 75 seconds on a student laptop.
+> "A whole month of forecasts, for 10 days ahead and 16 talukas, re-runs in well under a minute on a student laptop.
 > No GPU, only free and open data."
 
 ### 7 · What's next and close (4:05–4:40)
-> "Next: replay September 2025 with NCMRWF's NEPS-G ensemble, to test these thresholds on a month they were
-> not tuned on; add AI downscaling to taluka scale; and run in shadow mode alongside IMD Mumbai and the
+> "Next: use NCMRWF's finer 12 km ensemble to catch the smaller events we miss today; and run in shadow mode alongside IMD Mumbai and the
 > Nanded district administration through one monsoon. VAYU-DRISHTI: a forecast that knows what is unusual,
 > and says so in Marathi. Thank you."
 
 ---
 
-## Numbers you can quote (all from this repo's August 2025 replay)
+## Numbers you can quote (August 2025 replay unless stated)
 
 | Fact | Value |
 |---|---|
@@ -101,13 +101,16 @@ plainly what is not done yet.
 | 18 Aug run, day 1 | 5 orange (Degloor, Kandhar, Loha, Mukhed, Naigaon; EFI 0.76–0.82). IMD 18 Aug: Degloor 82 mm (taluka mean), wettest cell 125 mm |
 | 28 Aug run, day 1 | Mukhed orange (EFI 0.80, 29/31 members). IMD 29 Aug: district mean 126 mm, Loha 201 mm, wettest cell 252 mm |
 | Day-1 verification (±1 day) | Fixed mm rule: **0 / 30**. EFI proposals: **19 / 30** heavy-rain taluka-days, false-alarm ratio 0.53 |
-| Runtime | Whole August replay ≈ 75 s on a laptop CPU |
+| Later tests, day 1, same rules | September: **3 / 4** caught, 13 of 16 warnings false. June–July (untouched): **1 / 7** caught. All three periods: **23 / 41** |
+| Runtime | September ≈ 20 s, June–July (67 runs) ≈ 40 s on a laptop, four cores |
 
 ## Do not say
 
 - That it is operational, or that IMD uses it. It is a prototype in shadow mode.
-- That the September/NCMRWF replay is done. It is not run yet.
-- That the colour thresholds are validated. They were chosen on this same August data and are placeholders.
+- "19 of 30" on its own. Always add 3 of 4 (September) and 1 of 7 (June–July).
+- That the EFI beats millimetre forecasts in general. It beats a fixed 64.5 mm rule; a bias-corrected rule is untested.
+- That the NCMRWF replay is done. It is not run yet; every result here is from NOAA GEFS.
+- That the colour thresholds are validated. They were chosen on August and did poorly on June–July.
 - That the forecast "predicted 201 mm". It flagged *unusual* rain one day ahead; GEFS itself forecast ~45 mm.
 - That we know IMD's exact date stamp. It is unverified, which is why matches use ±1 day.
 

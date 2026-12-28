@@ -4,8 +4,8 @@
     uv run python dashboard/build_demo_data.py
 
 What goes in, and under which licence:
-  replay/   EFI/SOT/probability fields per run + taluka proposals, derived from NOAA GEFS via dynamical.org (CC BY 4.0)
-  obs/      IMD real-time (provisional) gridded rain, cropped to Nanded and 1 Aug – 10 Oct, plus taluka means
+  replay/   EFI over Nanded per run + taluka proposals, derived from NOAA GEFS via dynamical.org (CC BY 4.0)
+  obs/      IMD real-time (provisional) gridded rain, cropped to Nanded and 1 Jun – 10 Oct, plus taluka means
   boundaries/  Nanded taluka polygons from OpenStreetMap (ODbL)
 """
 
@@ -20,7 +20,7 @@ import xarray as xr
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from vayu.config import data_path, load_config  # noqa: E402
 
-EVENTS = ["monsoon_2025_aug", "monsoon_2025_sep_gefs"]
+EVENTS = ["monsoon_2025_aug", "monsoon_2025_sep_gefs", "monsoon_2025_junjul_gefs"]
 OUT = Path(__file__).resolve().parent / "demo_data"
 
 
@@ -32,22 +32,23 @@ def main() -> None:
     (OUT / "obs").mkdir()
     (OUT / "boundaries").mkdir()
 
+    b = cfg["area"]["nanded"]
+    box = {"latitude": slice(b["south"] - 0.5, b["north"] + 0.5), "longitude": slice(b["west"] - 0.5, b["east"] + 0.5)}
     for event in EVENTS:
         src = data_path(cfg, "outputs") / "replay" / "gefs" / event
         if not (src / "talukas.csv").exists():
             print(f"skipped {event}: no replay on disk")
             continue
         (OUT / "replay" / event).mkdir()
-        for f in sorted(src.glob("*.nc")) + [src / "talukas.csv"]:
-            shutil.copy2(f, OUT / "replay" / event / f.name)
+        shutil.copy2(src / "talukas.csv", OUT / "replay" / event / "talukas.csv")
+        for f in sorted(src.glob("*.nc")):          # the dashboard only draws the EFI over Nanded
+            with xr.open_dataset(f) as ds:
+                ds[["efi"]].sel(**box).to_netcdf(OUT / "replay" / event / f.name)
 
     obs = data_path(cfg, "obs")
     shutil.copy2(sorted(obs.glob("imd_rain_talukas_*.csv"))[-1], OUT / "obs" / "imd_rain_talukas.csv")
-    b = cfg["area"]["nanded"]
     grid = xr.open_dataset(sorted(obs.glob("imd_rain_realtime_*.nc"))[-1])
-    grid = grid.sel(time=slice("2025-08-01", "2025-10-10"),
-                    latitude=slice(b["south"] - 0.5, b["north"] + 0.5),
-                    longitude=slice(b["west"] - 0.5, b["east"] + 0.5))
+    grid = grid.sel(time=slice("2025-06-01", "2025-10-10"), **box)
     grid["rain"] = grid["rain"].astype("float32")
     grid.to_netcdf(OUT / "obs" / "imd_rain_realtime.nc")
 

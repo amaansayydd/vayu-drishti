@@ -12,10 +12,11 @@ uv sync --extra dev
 uv run vayu boundaries                     # Nanded's 16 talukas from OpenStreetMap -> data/boundaries/
 uv run vayu obs-rain --start 2025-06-01 --end 2025-09-30   # IMD real-time rain (provisional) per taluka
 uv run pytest
-uv run vayu replay --event monsoon_2025_aug   # EFI + taluka proposals for every August run (~75 s)
-uv run vayu replay --event monsoon_2025_sep_gefs   # September test, August's thresholds unchanged (~90 s)
+uv run vayu replay --event monsoon_2025_aug   # EFI + taluka proposals for every August run
+uv run vayu replay --event monsoon_2025_sep_gefs   # September test, August's thresholds unchanged (~20 s)
+uv run vayu replay --event monsoon_2025_junjul_gefs   # untouched June-July test (~40 s)
 uv run python dashboard/build_demo_data.py    # refresh the hosted app's data bundle (dashboard/demo_data/)
-uv run streamlit run dashboard/app.py      # Aug + Sep 2025 replays, IMD observations, approval -> CAP
+uv run streamlit run dashboard/app.py      # Jun-Sep 2025 replays, IMD observations, approval -> CAP
 ```
 
 Need TempestExtremes (rain-system tracking)? Use conda/micromamba instead: see `environment.yml`.
@@ -83,10 +84,12 @@ dashboard/    Streamlit forecaster review
 |---|---|
 | EFI/SOT, climate windows, IMD rain/heat rules, colour proposals, reasons, CAP 1.2, conservation, scores | implemented + unit tests |
 | ECDS fetch, GRIB -> Zarr | written and tested on synthetic GRIB; **not yet run against real ECDS data** |
-| Dashboard | Hosted at https://vayu-drishti-nanded.streamlit.app (redeploys on push; reads `dashboard/demo_data/`). August replay and September test: EFI map, taluka proposals (EN/MR), IMD observed rain, approve -> CAP zip, event timeline, verification tab. Synthetic mode kept for testing |
+| Dashboard | Hosted at https://vayu-drishti-nanded.streamlit.app (redeploys on push; reads `dashboard/demo_data/`). August replay, September and June–July tests: EFI map, taluka proposals (EN/MR), IMD observed rain, approve -> CAP zip, event timeline, verification tab. Synthetic mode kept for testing |
 | Taluka boundaries | `vayu boundaries`: 16 Nanded talukas from OSM with Marathi names, validated against the Collector's list (100 % district coverage, no overlaps) |
 | IMD rainfall (truth) | `vayu obs-rain`: Jun–Sep 2025 real-time 0.25° grid, all 122 days, area-weighted per taluka. **Provisional**; the IMD date convention is still to confirm |
 | August 2025 replay (GEFS) | 23 GEFS runs (7–29 Aug) + 212 climate runs (2021–24) from dynamical.org. `vayu replay`: EFI/SOT vs GEFS's own climate (3,844 samples per cell). Day 1, ±1 day vs IMD: EFI proposals caught 19 of 30 heavy-rain taluka-days (FAR 0.53); fixed mm thresholds caught 0. Thresholds chosen on August itself |
 | September 2025 test (GEFS) | 25 runs (5–29 Sep), August's EFI thresholds unchanged. IMD had only 4 heavy-rain taluka-days: EFI caught 3 (Kandhar, Loha, Nanded on 27 Sep, 1–4 days ahead), missed Mahur (11 Sep); fixed mm thresholds caught 0. Day 1 stayed green except 26 Sep, when all 16 talukas were coloured but only 3 got heavy rain (10 got ≥ 35.6 mm): FAR 0.81, too much area warned. Day-1 forecast vs IMD correlates best with IMD's *next* date (0.59 vs 0.32), as in August |
+| June–July 2025 test (GEFS) | 67 runs (1 Jun–6 Aug), rules committed before download. **Weak:** EFI caught 1 of 7 heavy-rain taluka-days at day 1 (Mahur, 26 Jun), 0 beyond; fixed mm caught 0. 5 taluka warnings over days 1–3, 4 false. No cut-off fixes it (day-1 AUC 0.63 vs 0.75 in Aug, 0.74 in Sep) |
+| All three, day 1 | 23 of 41 heavy-rain taluka-days caught; 75 warnings, 44 false. District level: 8 of 8 warnings came true, 16 of 24 event days missed. Runs for 30 Aug–4 Sep are not included. GEFS's plain rain amount ranks days about as well as the EFI (AUC 0.75 / 0.70 / 0.71), so a bias-corrected mm rule is the fairer baseline: to do |
 | False alarms | Thresholds, mean-vs-max EFI, SOT, member shares above the model's 90th/99th percentile, and run-to-run agreement were each chosen on one month and scored on the other: none cut September's false alarms without losing August's hits. Taluka false alarms are about *where*: at district level, 17 warnings over days 1–3 had 2 false alarms (misses are the weak point). Added a district summary ("heavy rain likely at a few places; can't pinpoint which talukas") and district-level verification. Details: [docs/false_alarms.md](docs/false_alarms.md) |
 | TempestExtremes tracking, U-Net downscaler, verification report | to do |

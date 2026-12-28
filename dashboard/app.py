@@ -38,7 +38,14 @@ COLOUR_ORDER = {"red": 0, "orange": 1, "yellow": 2, "green": 3}
 # Replays shown in the sidebar: event name -> (label, default model run). August tuned the EFI colour
 # thresholds; September is scored with them unchanged.
 EVENTS = {"monsoon_2025_aug": ("August 2025 replay (NOAA GEFS)", "2025-08-14"),
-          "monsoon_2025_sep_gefs": ("September 2025 test (NOAA GEFS)", "2025-09-26")}
+          "monsoon_2025_sep_gefs": ("September 2025 test (NOAA GEFS)", "2025-09-26"),
+          "monsoon_2025_junjul_gefs": ("June–July 2025 test (NOAA GEFS)", "2025-06-26")}
+TEST_NOTE = {
+    "monsoon_2025_sep_gefs": "Out-of-sample test: the EFI colour thresholds (yellow ≥ 0.6, orange ≥ 0.75, red ≥ 0.9) "
+                             "were chosen on August 2025 and are applied to September unchanged.",
+    "monsoon_2025_junjul_gefs": "Untouched test: the colour rules were frozen before any June or July forecast was "
+                                "downloaded, and neither month was used to choose or compare rules.",
+}
 RAIN_LEVELS = [0, 2.5, 15.6, 35.6, 64.5, 115.6, 204.5, 400]          # IMD rain categories (mm/24 h)
 RAIN_CMAP = ListedColormap(["#f7f7f7", "#c6dbef", "#6baed6", "#2171b5", "#fdae61", "#d7301f", "#67000d"])
 T = {
@@ -145,7 +152,6 @@ lang = st.sidebar.radio("Language / भाषा", ["English", "मराठी"
 modes = [EVENTS[e][0] for e in available] + ["Synthetic demo"]
 mode = st.sidebar.radio("Data", modes, index=0)
 event = next((e for e in available if EVENTS[e][0] == mode), None)
-is_test = event == "monsoon_2025_sep_gefs"
 tx = T[lang]
 mr = lang == "मराठी"
 
@@ -330,7 +336,7 @@ with tab_event:
 # ---------------- verification ----------------
 LIMITS = {
     "monsoon_2025_aug": "Honest limits: one month, one district, one model; colour thresholds were chosen on this "
-                        "same month (re-tested unchanged on September 2025: see that replay); skill fades after "
+                        "same month and did much worse on June–July (table at the top); skill fades after "
                         "day 2; the late-August downpour (201 mm in Loha) was flagged only one day ahead. IMD data "
                         "is provisional.",
     "monsoon_2025_sep_gefs": "Out-of-sample result, honestly: 3 of the 4 heavy-rain taluka-days (Kandhar, Loha, "
@@ -340,11 +346,44 @@ LIMITS = {
                              "too much area is warned at taluka level, though the district warning came true (table above). "
                              "Only 4 heavy-rain taluka-days, so the scores are noisy. IMD "
                              "data is provisional.",
+    "monsoon_2025_junjul_gefs": "Weak result: 1 of the 7 heavy-rain taluka-days was caught (Mahur, 26 Jun), one day "
+                                "ahead; the rest were missed. There were few false warnings (5 taluka warnings in "
+                                "67 runs over forecast days 1-3, 4 of them false), but mostly because almost nothing "
+                                "was flagged. Lowering the cut-off does not fix it: the EFI barely separated heavy-rain "
+                                "days from quiet ones here. The district hit on 22 Jul is generous: Kinwat was flagged, "
+                                "Nanded taluka got the rain. IMD data is provisional.",
 }
+
+
+@st.cache_data
+def season_table(stamps: tuple[tuple[str, float], ...], imd: pd.DataFrame) -> pd.DataFrame:
+    """Day-1 scores for every replay on disk, so a strong month is never shown without the weak ones."""
+    from vayu.replay import verify, verify_district
+
+    out = []
+    for e, _ in stamps:
+        rep = pd.read_csv(replay_dirs[e] / "talukas.csv")
+        rep = rep[rep["lead_day"] == 1]
+        v, a, d = verify(rep, imd).iloc[0], verify(rep, imd, flag="absolute").iloc[0], verify_district(rep, imd).iloc[0]
+        out.append({"Replay": EVENTS[e][0].split(" (")[0], "Heavy-rain taluka-days": int(v["heavy_taluka_days"]),
+                    "Caught · EFI": int(v["detected"]), "Caught · fixed mm": int(a["detected"]),
+                    "Taluka warnings": int(v["flags"]), "False": int(v["flags"] - v["flags_near_heavy_rain"]),
+                    "District-days warned": int(d["district_days_warned"]), "Came true": int(d["hits"]),
+                    "District-days missed": int(d["misses"])})
+    df = pd.DataFrame(out)
+    return pd.concat([df, pd.DataFrame([{"Replay": "All", **df.drop(columns="Replay").sum().to_dict()}])], ignore_index=True)
 with tab_verify:
     from vayu.replay import verify
 
     if imd is not None:
+        st.markdown("**All 2025 replays, forecast day 1.** August chose the colour rules, September was used to compare "
+                    "rules, and June–July is the only fully untouched test.")
+        st.dataframe(season_table(tuple((e, _stamp(replay_dirs[e] / "talukas.csv")) for e in available), imd),
+                     hide_index=True, use_container_width=True)
+        st.caption("The fixed rule is a weak rival: 64.5 mm is simply too high for a model this dry. Ranked without any "
+                   "cut-off, GEFS's plain rain amount separates heavy-rain days about as well as the EFI does, so a "
+                   "bias-corrected millimetre rule is the fairer comparison and is still to be built.")
+        st.markdown(f"### {EVENTS[event][0]}")
         st.markdown("**Heavy-rain taluka-days** (IMD taluka mean ≥ 64.5 mm) in the replay window, and how many "
                     "the proposals caught. A flag counts as a hit if IMD shows heavy rain in that taluka within ±1 day.")
         v_efi = verify(replay, imd, flag="colour")
@@ -376,12 +415,12 @@ with tab_verify:
                    "are flagged, the district summary says 'heavy rain likely at a few places' instead of "
                    "implying every taluka will get it. Rules tried and rejected: see docs/false_alarms.md.")
         d1, a1 = v_efi.iloc[0], v_abs.iloc[0]
-        st.success(f"Day 1: the fixed IMD threshold rule (≥ half the members ≥ 64.5 mm) caught {int(a1.detected)} of "
+        verdict = st.success if d1.detected * 2 >= d1.heavy_taluka_days else st.warning
+        verdict(f"Day 1: the fixed IMD threshold rule (≥ half the members ≥ 64.5 mm) caught {int(a1.detected)} of "
                    f"{int(d1.heavy_taluka_days)} heavy-rain taluka-days. Comparing each forecast with GEFS's own "
                    f"climate caught {int(d1.detected)} of {int(d1.heavy_taluka_days)}.")
-        if is_test:
-            st.info("Out-of-sample test: the EFI colour thresholds (yellow ≥ 0.6, orange ≥ 0.75, red ≥ 0.9) were "
-                    "chosen on August 2025 and are applied to September unchanged.")
+        if event in TEST_NOTE:
+            st.info(TEST_NOTE[event])
         st.warning(LIMITS[event])
 
 # ---------------- how it works ----------------
@@ -405,5 +444,5 @@ system), marked status=Test while in shadow mode.
 
 **5 · Verify.** Every proposal is scored against IMD's observed gridded rainfall.
 
-Runs on a student laptop: a month's replay (23–25 runs × 10 days × 16 talukas) takes about 75–90 seconds.
+Runs on a student laptop: a month's replay (25 runs × 10 days × 16 talukas) takes about 20 seconds on four cores.
 """)

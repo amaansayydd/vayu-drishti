@@ -18,6 +18,7 @@ compare_with_imd() joins talukas.csv to the IMD real-time taluka series for veri
 from __future__ import annotations
 
 import datetime as dt
+from concurrent.futures import ProcessPoolExecutor
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -126,23 +127,37 @@ def _f(x: float) -> float | None:
     return None if np.isnan(x) else round(float(x), 3)
 
 
-def replay_event(cfg: dict[str, Any], event: str, zarr_root: Path, out_root: Path, talukas, log=print) -> Path:
+def _replay_to_file(args: tuple) -> tuple[dt.date, int, list[dict[str, Any]]]:
+    """One init date in a worker process: write its fields, return the number of climate runs and the rows."""
+    cfg, init, zarr_dir, climate, talukas, n_q, out = args
+    ds, r = replay_init(cfg, init, zarr_dir, climate, talukas, n_q)
+    ds.to_netcdf(out)
+    return init, int(ds.attrs["climate_runs"]), r
+
+
+def replay_event(cfg: dict[str, Any], event: str, zarr_root: Path, out_root: Path, talukas, log=print,
+                 jobs: int = 4) -> Path:
+    """Replay every init date of an event, `jobs` dates at a time (each date is independent)."""
     src, climate = source_settings(cfg, event)
     zarr_dir = zarr_root / src
     out_dir = out_root / "replay" / src / event
     out_dir.mkdir(parents=True, exist_ok=True)
     n_q = int(cfg.get("efi", {}).get("n_quantiles", 100))
     rows: list[dict[str, Any]] = []
-    for i, init in enumerate(event_dates(cfg, event), 1):
-        if not (zarr_dir / f"{init.isoformat()}.zarr").exists():
-            log(f"  [{i}] {init}: no forecast on disk, skipped")
-            continue
-        ds, r = replay_init(cfg, init, zarr_dir, climate, talukas, n_q)
-        ds.to_netcdf(out_dir / f"{init.isoformat()}.nc")
-        rows.extend(r)
-        top = max(r, key=lambda x: x["efi"] if x["efi"] is not None else -9)
-        log(f"  [{i}] {init}: climate {ds.attrs['climate_runs']} runs; highest taluka EFI "
-            f"{top['efi']:.2f} ({top['unit']}, day {top['lead_day']}, valid {top['valid_date']})")
+    tasks = []
+    for init in event_dates(cfg, event):
+        if (zarr_dir / f"{init.isoformat()}.zarr").exists():
+            tasks.append((cfg, init, zarr_dir, climate, talukas, n_q, out_dir / f"{init.isoformat()}.nc"))
+        else:
+            log(f"  {init}: no forecast on disk, skipped")
+    # Contiguous chunks: neighbouring dates share most of their climate runs, so each worker's cache stays warm.
+    with ProcessPoolExecutor(max_workers=jobs) as pool:
+        done = pool.map(_replay_to_file, tasks, chunksize=max(1, -(-len(tasks) // jobs)))
+        for i, (init, n_runs, r) in enumerate(done, 1):
+            rows.extend(r)
+            top = max(r, key=lambda x: x["efi"] if x["efi"] is not None else -9)
+            log(f"  [{i}/{len(tasks)}] {init}: climate {n_runs} runs; highest taluka EFI "
+                f"{top['efi']:.2f} ({top['unit']}, day {top['lead_day']}, valid {top['valid_date']})")
     df = pd.DataFrame(rows)
     csv = out_dir / "talukas.csv"
     df.to_csv(csv, index=False)

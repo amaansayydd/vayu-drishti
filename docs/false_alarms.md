@@ -59,4 +59,29 @@ late.
 1. Finer forecasts: NCMRWF NEPS-G at 12 km (September replay via ECDS), and later the
    rain-conserving downscaler.
 2. Location-specific climatology (some talukas are wetter or drier than the 25 km cell average).
-3. More events. Two months give only 34 heavy-rain taluka-days, too few to tune anything finer.
+3. More events. Aug–Sep give only 34 heavy-rain taluka-days, too few to tune anything finer.
+
+## Update, 28 Dec 2026: the untouched June–July test
+
+The rules were committed (`86f9e6e`) before any June–July forecast was downloaded. 67 runs, 1 Jun–6 Aug 2025;
+IMD had 7 heavy-rain taluka-days (26 Jun, 22 Jul, 27 Jul).
+
+| Day 1 | Aug (chose the rules) | Sep (used to compare rules) | Jun–Jul (untouched) |
+|---|---|---|---|
+| Heavy-rain taluka-days caught | 19 of 30 | 3 of 4 | **1 of 7** |
+| Taluka warnings / false | 57 / 30 | 16 / 13 | 2 / 1 |
+| District-days warned / came true / missed | 5 / 5 / 4 | 1 / 1 / 5 | 2 / 2 / 7 |
+| AUC of EFI (0.5 = chance) | 0.75 | 0.74 | 0.63 |
+| AUC of plain forecast rain (mm) | 0.75 | 0.70 | 0.71 |
+
+AUC = how often a heavy-rain taluka-day (±1 day) gets a higher value than another one, with no cut-off.
+Taluka-days from the same storm are not independent, so treat small differences as noise.
+
+- **It mostly missed.** "The forecast knows when, not where" (section 3) holds for the big August and late
+  September spells. For the smaller June–July events it mostly did not know *when* either.
+- **A lower cut-off does not help.** Exploratory only: EFI ≥ 0.4 catches 2 of 7 with 31 warnings.
+- **Few false warnings, for a weak reason:** almost nothing was flagged.
+- **District hits are lenient.** On 22 Jul Kinwat was flagged; Nanded taluka got the rain, Kinwat 5 mm.
+- **The fixed 64.5 mm rule is a weak rival.** Plain forecast rain ranks days about as well as the EFI. The EFI
+  wins against 64.5 mm because it corrects for the model being too dry. A bias-corrected millimetre rule would
+  do that too, and is the baseline to beat before claiming the EFI itself adds skill.
