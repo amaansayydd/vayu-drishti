@@ -122,8 +122,8 @@ colour_rules:
     orange: {category: heatwave,        min_prob: 0.5}
     yellow: {category: heatwave,        min_prob: 0.3}
 
-# Bias-corrected millimetre rule, the fairer rival to the EFI (docs/corrected_mm_rule.md). Fitted on August only,
-# like the EFI cut-offs, then applied unchanged to the test replays.
+# Bias-corrected millimetre rule, the fairer rival to the EFI (docs/corrected_mm_rule.md). The correction is fitted on
+# the GEFS climate years (gefs.climate.years) against IMD's final rain; calibration_event only sets how often it warns.
 corrected_mm:
   calibration_event: monsoon_2025_aug
   test_events: [monsoon_2025_sep_gefs, monsoon_2025_junjul_gefs]

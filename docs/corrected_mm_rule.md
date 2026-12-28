@@ -60,3 +60,22 @@ The correction itself does not travel well: fitted on other months, 64.5 mm woul
 
 **Limits:** 11 heavy-rain taluka-days from a handful of storms, provisional IMD data, one model, one district.
 **To settle it:** fit the correction on IMD's 2021–24 rainfall, the EFI's own climate years, and score more seasons.
+
+## Refit on 2021–24: method, fixed before scoring (28 Dec 2026)
+
+The first version learned its correction from one very wet month. This one uses IMD's final gridded rain for June–September
+2021–24 (`uv run vayu obs-years`) and the GEFS runs already used as the EFI's climate. No 2025 rain enters the correction.
+
+Known when this was written: everything above, and how many heavy-rain taluka-days IMD has per month in 2021–24 (194 in
+all, only 6 of them in August). The refitted rule had not been scored.
+
+1. **Main version:** one correction per lead day from all June–September days of the four years. The
+   ±15-day window the EFI uses would leave some dates with only a handful of heavy days to fit on.
+2. **Second version, reported either way:** the same ±15-day window as the EFI.
+3. **Cut-offs as before:** half of members (now nothing at all is chosen on 2025), and matched to the EFI's 57 August
+   warnings (so August stays out of the test for that one).
+4. **Deciding score:** day-1 AUC, EFI minus corrected rule, 95 % interval from 5-day blocks. It uses no cut-off, and neither
+   rule's score has seen 2025, so **all three periods count**. The two tests alone are also reported. If the interval includes
+   0, the EFI is still not shown to be better; if it lies entirely below 0, the corrected rule is better and we say so.
+
+Limits known in advance: IMD's 2021–24 data is the final product, 2025 is the provisional one, and they may differ.

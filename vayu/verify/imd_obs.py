@@ -10,6 +10,8 @@ Day convention: IMD's rainfall day ends at 08:30 IST (03 UTC). Which calendar da
 24 h total (the day it ends vs the day it starts) is UNVERIFIED here — check the IMD Pune data
 description before scoring forecasts one day at a time. Our forecast days are 00-00 UTC.
 
+    uv run vayu obs-years            final IMD rain for the model-climate years (2021-2024), for the bias correction
+
 Outputs:
 - data/obs/imd_realtime/rain/*.grd                   raw daily files (one per day, ~70 KB each)
 - data/obs/imd_rain_realtime_<start>_<end>.nc        Maharashtra crop, NaN where IMD has no data
@@ -47,6 +49,55 @@ def download(start: str, end: str, raw_dir: Path, var: str = "rain") -> tuple[li
         except Exception:
             missing.append(day)
     return ok, missing
+
+
+FINAL_NOTE = "IMD final 0.25° gridded rainfall (yearly archive files) via imdlib. 24 h totals ending 08:30 IST."
+
+
+def _year_file(year: int, root: Path) -> Path:
+    return root / "rain" / f"{year}.grd"
+
+
+def _year_complete(year: int, root: Path) -> bool:
+    """A yearly file is days × 129 × 135 float32 values; anything else is a failed or partial download."""
+    f = _year_file(year, root)
+    return f.exists() and f.stat().st_size == (366 if year % 4 == 0 else 365) * 129 * 135 * 4
+
+
+def download_year(year: int, root: Path) -> Path:
+    """Fetch IMD's final rainfall file for one year (~25 MB). A complete file on disk is not fetched again."""
+    import imdlib
+
+    f = _year_file(year, root)
+    if not _year_complete(year, root):
+        f.parent.mkdir(parents=True, exist_ok=True)
+        imdlib.get_data("rain", year, year, fn_format="yearwise", file_dir=str(root))
+        if not _year_complete(year, root):
+            raise RuntimeError(f"IMD rainfall for {year}: incomplete download ({f})")
+    return f
+
+
+def build_years(cfg: dict[str, Any], years: list[int], obs_dir: Path, talukas) -> Path:
+    """Taluka rain, May-October, from IMD's final yearly files -> imd_final_talukas_<first>_<last>.csv."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    import imdlib
+
+    root = obs_dir / "imd_yearly"
+    # One redirect around all threads: redirect_stdout swaps a global, so it is not safe inside each thread.
+    with contextlib.redirect_stdout(io.StringIO()), ThreadPoolExecutor(4) as pool:
+        list(pool.map(lambda y: download_year(y, root), years))
+    parts = []
+    for y in years:
+        with contextlib.redirect_stdout(io.StringIO()):
+            da = imdlib.open_data("rain", y, y, "yearwise", str(root)).get_xarray()["rain"]
+        da = crop(da.rename(lat="latitude", lon="longitude"), cfg["area"]["nanded"] | {
+            "south": cfg["area"]["nanded"]["south"] - 0.5, "north": cfg["area"]["nanded"]["north"] + 0.5,
+            "west": cfg["area"]["nanded"]["west"] - 0.5, "east": cfg["area"]["nanded"]["east"] + 0.5})
+        parts.append(taluka_series(da.where(da >= 0).sel(time=slice(f"{y}-05-01", f"{y}-10-31")), talukas))
+    out = obs_dir / f"imd_final_talukas_{min(years)}_{max(years)}.csv"
+    pd.concat(parts, ignore_index=True).to_csv(out, index=False)
+    return out
 
 
 def open_days(days: list[pd.Timestamp], raw_dir: Path, var: str = "rain") -> xr.DataArray:

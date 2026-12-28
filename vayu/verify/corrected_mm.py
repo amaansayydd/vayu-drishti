@@ -1,9 +1,11 @@
 """Bias-corrected millimetre rule: the fairer rival to the EFI. Protocol: docs/corrected_mm_rule.md.
 
-    uv run vayu corrected-mm
+    uv run vayu corrected-mm                 correction fitted on 2021-24, all monsoon days (the main version)
+    uv run vayu corrected-mm --fit window    2021-24, only days within ±15 days of the forecast date, like the EFI
+    uv run vayu corrected-mm --fit august    August 2025 only (the first version)
 
 GEFS rains too little at 25 km, so members almost never reach IMD's 64.5 mm and the fixed rule never fires.
-Quantile matching fixes that: on the calibration replay, find the forecast amount that members reach exactly as
+Quantile matching fixes that: on the fitting period, find the forecast amount that members reach exactly as
 often as IMD's taluka means reach 64.5 mm. "At least that much raw rain" is then what "at least 64.5 mm" means
 after correction. Only the two distributions are compared, never matching dates, so IMD's unverified date stamp
 does not enter the fit.
@@ -13,6 +15,7 @@ A member's taluka rain is its wettest cell in the taluka, as in the fixed rule (
 
 from __future__ import annotations
 
+import datetime as dt
 from pathlib import Path
 from typing import Any
 
@@ -21,16 +24,19 @@ import pandas as pd
 import xarray as xr
 
 from vayu.alert.aggregate import unit_masks_3d
+from vayu.climate.model_climate import climate_dates
 from vayu.replay import event_dates, rain_day, source_settings
 
 CSV_NAME = "corrected_mm.csv"
 
 
-def member_taluka_rain(cfg: dict[str, Any], event: str, zarr_root: Path, talukas, leads=(1, 2, 3)) -> pd.DataFrame:
-    """One row per init × lead day × taluka; `members` holds each member's wettest-cell rain (mm)."""
+def member_taluka_rain(cfg: dict[str, Any], event: str, zarr_root: Path, talukas, leads=(1, 2, 3),
+                       inits: list[dt.date] | None = None) -> pd.DataFrame:
+    """One row per init × lead day × taluka; `members` holds each member's wettest-cell rain (mm).
+    `inits` replaces the event's own dates (used for the climate years)."""
     src, _ = source_settings(cfg, event)
     names, mask, rows = list(talukas["name"]), None, []
-    for init in event_dates(cfg, event):
+    for init in event_dates(cfg, event) if inits is None else inits:
         path = zarr_root / src / f"{init.isoformat()}.zarr"
         if not path.exists():
             continue
@@ -62,10 +68,26 @@ def fit_equivalents(rain: pd.DataFrame, imd: pd.DataFrame, threshold_mm: float) 
     return out
 
 
-def corrected_probability(rain: pd.DataFrame, equivalents: dict[int, float]) -> pd.Series:
-    """Share of members at or above the corrected threshold in each row."""
-    return pd.Series([float((m >= equivalents[int(d)]).mean()) for m, d in zip(rain["members"], rain["lead_day"])],
-                     index=rain.index)
+def corrected_probability(rain: pd.DataFrame, equivalents: dict[int, float] | pd.Series) -> pd.Series:
+    """Share of members at or above the corrected threshold in each row. `equivalents`: one per lead day, or one per row."""
+    per_row = equivalents if isinstance(equivalents, pd.Series) else rain["lead_day"].astype(int).map(equivalents)
+    return pd.Series([float((m >= t).mean()) for m, t in zip(rain["members"], per_row)], index=rain.index)
+
+
+def climate_inits(years: list[int]) -> list[dt.date]:
+    """Every run started in June-September of the climate years."""
+    return [d.date() for y in years for d in pd.date_range(f"{y}-06-01", f"{y}-09-30")]
+
+
+def window_equivalents(rain: pd.DataFrame, clim_rain: pd.DataFrame, clim_imd: pd.DataFrame, climate: dict[str, Any],
+                       threshold_mm: float) -> pd.Series:
+    """One corrected threshold per row, fitted on the climate years within ±half_window days of its init date."""
+    fits = {}
+    for init in rain["init_date"].unique():
+        days = {d.isoformat() for d in climate_dates(dt.date.fromisoformat(init), climate["years"],
+                                                     climate["half_window_days"])}
+        fits[init] = fit_equivalents(clim_rain[clim_rain["init_date"].isin(days)], clim_imd, threshold_mm)
+    return pd.Series([fits[i][int(d)] for i, d in zip(rain["init_date"], rain["lead_day"])], index=rain.index)
 
 
 def matching_cutoff(p: np.ndarray, n_warnings: int, n_members: int) -> float:
@@ -112,8 +134,10 @@ def bootstrap_auc_difference(df: pd.DataFrame, a: str, b: str, event: str, block
     return auc(A, E) - auc(B, E), float(lo), float(hi)
 
 
-def run(cfg: dict[str, Any], zarr_root: Path, out_root: Path, imd: pd.DataFrame, talukas) -> dict[str, Any]:
-    """Fit on the calibration replay, apply unchanged to the others; writes corrected_mm.csv beside each talukas.csv."""
+def run(cfg: dict[str, Any], zarr_root: Path, out_root: Path, imd: pd.DataFrame, talukas, fit: str = "climate",
+        clim_imd: pd.DataFrame | None = None) -> dict[str, Any]:
+    """Fit the correction (`fit`: climate, window or august), choose the matched cut-off on August, score every replay.
+    The main version (climate) also writes corrected_mm.csv beside each talukas.csv for the dashboard."""
     from vayu.replay import verify
 
     c, thr = cfg["corrected_mm"], float(cfg["hazards"]["rain_24h_mm"]["heavy"])
@@ -124,11 +148,27 @@ def run(cfg: dict[str, Any], zarr_root: Path, out_root: Path, imd: pd.DataFrame,
         r = pd.read_csv(out_root / "replay" / source_settings(cfg, e)[0] / e / "talukas.csv")
         replays[e] = r[r["lead_day"].isin(rains[e]["lead_day"].unique())]
 
-    equivalents = {e: fit_equivalents(rains[e], imd, thr) for e in events}   # only the calibration one is used
-    used = equivalents[events[0]]
+    if fit == "august":
+        fitted = fit_equivalents(rains[events[0]], imd, thr)
+        equivalents, used = {"August 2025": fitted}, {e: fitted for e in events}
+    else:
+        climate = source_settings(cfg, events[0])[1]
+        clim = member_taluka_rain(cfg, events[0], zarr_root, talukas, inits=climate_inits(climate["years"]))
+        if fit == "climate":
+            fitted = fit_equivalents(clim, clim_imd, thr)
+            equivalents, used = {"2021-24, June-September": fitted}, {e: fitted for e in events}
+            for y in climate["years"]:                      # how steady the correction is from year to year
+                one = clim[clim["init_date"].str.startswith(str(y))]
+                equivalents[f"  {y} alone (not used)"] = fit_equivalents(one, clim_imd, thr)
+        elif fit == "window":
+            used = {e: window_equivalents(rains[e], clim, clim_imd, climate, thr) for e in events}
+            equivalents = {f"{e} (median over dates)": used[e].groupby(rains[e]["lead_day"]).median().to_dict()
+                           for e in events}
+        else:
+            raise ValueError(f"fit must be climate, window or august, not {fit!r}")
     data = {}
     for e in events:
-        p = rains[e].assign(p_heavy_corrected=corrected_probability(rains[e], used)).drop(columns="members")
+        p = rains[e].assign(p_heavy_corrected=corrected_probability(rains[e], used[e])).drop(columns="members")
         m = replays[e].merge(p, on=["init_date", "valid_date", "lead_day", "unit"], how="left", validate="1:1")
         if m["p_heavy_corrected"].isna().any():
             raise ValueError(f"{e}: forecasts on disk do not match talukas.csv; rerun `vayu replay --event {e}`")
@@ -152,12 +192,16 @@ def run(cfg: dict[str, Any], zarr_root: Path, out_root: Path, imd: pd.DataFrame,
             aucs.append({"event": e, "lead_day": lead, "n": len(g), "near_heavy": int(g["near_heavy"].sum()),
                          **{k: auc(g[s], g["near_heavy"]) for k, s in
                             (("EFI", "efi"), ("corrected mm", "p_heavy_corrected"), ("raw mean mm", "ens_mean_mm"))}})
+        if fit != "climate":
+            continue
         keep = ["init_date", "valid_date", "lead_day", "unit", "p_heavy_corrected", "warn_corrected_half",
                 "warn_corrected_matched"]
         m[keep].to_csv(out_root / "replay" / source_settings(cfg, e)[0] / e / CSV_NAME, index=False)
-    test1 = pd.concat([data[e] for e in events[1:]], ignore_index=True).query("lead_day == 1")
+    pooled = {}
+    for label, ev in (("all three replays", events), ("two tests", events[1:])):
+        d1 = pd.concat([data[e] for e in ev], ignore_index=True).query("lead_day == 1")
+        pooled[label] = {"auc": {k: auc(d1[s], d1["near_heavy"]) for k, s in
+                                 (("EFI", "efi"), ("corrected mm", "p_heavy_corrected"), ("raw mean mm", "ens_mean_mm"))},
+                         "difference": bootstrap_auc_difference(d1, "efi", "p_heavy_corrected", "near_heavy")}
     return {"equivalents": equivalents, "cutoff": cutoff, "scores": pd.concat(scores, ignore_index=True),
-            "auc": pd.DataFrame(aucs),
-            "auc_difference": bootstrap_auc_difference(test1, "efi", "p_heavy_corrected", "near_heavy"),
-            "test_auc": {k: auc(test1[s], test1["near_heavy"]) for k, s in
-                         (("EFI", "efi"), ("corrected mm", "p_heavy_corrected"), ("raw mean mm", "ens_mean_mm"))}}
+            "auc": pd.DataFrame(aucs), "pooled": pooled}

@@ -9,6 +9,7 @@
   vayu climate-dates --date 2025-09-19         list the archive runs for that date's model climate
   vayu boundaries                              build + validate Nanded taluka polygons from OpenStreetMap
   vayu obs-rain --start 2025-06-01 --end 2025-09-30   IMD real-time (provisional) rain + per-taluka series
+  vayu obs-years                               IMD final yearly rain, 2021-2024, per taluka (~100 MB)
   vayu replay --event monsoon_2025_aug         EFI/SOT + taluka proposals for every run, checked against IMD
   vayu corrected-mm                            bias-corrected mm rule vs the EFI on every GEFS replay
   vayu demo-cap                                write a sample CAP 1.2 file from SYNTHETIC data
@@ -61,7 +62,8 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("boundaries")
     p = sub.add_parser("obs-rain"); p.add_argument("--start", required=True); p.add_argument("--end", required=True)
     p = sub.add_parser("replay"); p.add_argument("--event", required=True)
-    sub.add_parser("corrected-mm")
+    sub.add_parser("obs-years")
+    p = sub.add_parser("corrected-mm"); p.add_argument("--fit", choices=["climate", "window", "august"], default="climate")
     sub.add_parser("demo-cap")
 
     a = ap.parse_args(argv)
@@ -187,6 +189,13 @@ def main(argv: list[str] | None = None) -> int:
             print("Day-1 forecast vs IMD taluka rain, correlation by IMD date shift: "
                   + ", ".join(f"{k:+d} d: {v:.2f}" for k, v in r.items()))
 
+    elif a.cmd == "obs-years":
+        from vayu.boundaries import load
+        from vayu.verify.imd_obs import build_years
+
+        out = build_years(cfg, cfg["gefs"]["climate"]["years"], data_path(cfg, "obs"), load(data_path(cfg, "boundaries")))
+        print(f"wrote {out}  (IMD final data; stays in data/, never commit it)")
+
     elif a.cmd == "corrected-mm":
         import pandas as pd
 
@@ -194,17 +203,22 @@ def main(argv: list[str] | None = None) -> int:
         from vayu.verify.corrected_mm import run
 
         imd = pd.read_csv(sorted(data_path(cfg, "obs").glob("imd_rain_talukas_*.csv"))[-1])
-        r = run(cfg, data_path(cfg, "zarr"), data_path(cfg, "outputs"), imd, load(data_path(cfg, "boundaries")))
-        print("Raw GEFS mm that stands for 64.5 mm, by lead day (only the first replay's is used):")
+        final = sorted(data_path(cfg, "obs").glob("imd_final_talukas_*.csv"))
+        if a.fit != "august" and not final:
+            print("Run `vayu obs-years` first."); return 1
+        r = run(cfg, data_path(cfg, "zarr"), data_path(cfg, "outputs"), imd, load(data_path(cfg, "boundaries")),
+                a.fit, pd.read_csv(final[-1]) if final else None)
+        print("Raw GEFS mm that stands for 64.5 mm, by lead day:")
         for e, eq in r["equivalents"].items():
             print(f"  {e}: " + ", ".join(f"day {k}: {v:.1f}" for k, v in eq.items()))
         print(f"Matched-warnings cut-off: {r['cutoff']:.3f} of members")
         cols = ["event", "rule", "lead_day", "heavy_taluka_days", "detected", "flags", "false", "CSI"]
         print(r["scores"][cols].round(2).to_string(index=False))
         print("AUC (0.5 = chance):"); print(r["auc"].round(2).to_string(index=False))
-        d, lo, hi = r["auc_difference"]
-        print("Test replays together, day 1: " + ", ".join(f"{k} {v:.2f}" for k, v in r["test_auc"].items()))
-        print(f"  EFI minus corrected mm: {d:+.2f} (95 % interval {lo:+.2f} to {hi:+.2f})")
+        for label, x in r["pooled"].items():
+            d, lo, hi = x["difference"]
+            print(f"Day 1, {label}: " + ", ".join(f"{k} {v:.2f}" for k, v in x["auc"].items())
+                  + f"; EFI minus corrected mm {d:+.2f} (95 % interval {lo:+.2f} to {hi:+.2f})")
 
     elif a.cmd == "demo-cap":
         from vayu.alert.cap import build_alert
