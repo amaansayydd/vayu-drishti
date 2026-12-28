@@ -122,6 +122,12 @@ colour_rules:
     orange: {category: heatwave,        min_prob: 0.5}
     yellow: {category: heatwave,        min_prob: 0.3}
 
+# Bias-corrected millimetre rule, the fairer rival to the EFI (docs/corrected_mm_rule.md). Fitted on August only,
+# like the EFI cut-offs, then applied unchanged to the test replays.
+corrected_mm:
+  calibration_event: monsoon_2025_aug
+  test_events: [monsoon_2025_sep_gefs, monsoon_2025_junjul_gefs]
+
 # EFI percentiles: midpoints 0.5..99.5 (see vayu.detect.efi).
 efi:
   n_quantiles: 100
