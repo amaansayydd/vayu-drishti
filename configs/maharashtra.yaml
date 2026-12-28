@@ -28,6 +28,16 @@ events:
       10-day leads into the 15-16 Sep rain; runs to 29 Sep give day-1 forecasts for 27-28 Sep.
     source: gefs
     init_dates: ["2025-09-05", "2025-09-29"]
+  monsoon_2025_junjul_gefs:
+    description: >-
+      Untouched test of the colour rules. August chose the EFI thresholds and both August and September were
+      used in the false-alarm rule search (docs/false_alarms.md), so neither is a clean test any more. Set up
+      on 28 Dec 2026, before any of these forecasts were downloaded, with the rules left as they are. Scores
+      to report whatever they show: day-1 taluka POD/FAR and district-level hits/false alarms, days 1-3.
+      IMD (provisional) has 7 heavy-rain taluka-days here: 26 Jun (Biloli, Kinwat, Mahur), 22 Jul (Nanded),
+      27 Jul (Ardhapur, Mudkhed, Nanded).
+    source: gefs
+    init_dates: ["2025-06-01", "2025-08-06"]
   monsoon_2025_aug:
     description: >-
       Season's heaviest Nanded rain. 15-18 Aug incl. the Mukhed/Mukramabad cloudburst (~206 mm reported;
@@ -102,7 +112,7 @@ colour_rules:
   # Rain far above the model's OWN climate (EFI), for when the model underestimates amounts so the
   # absolute thresholds never fire (GEFS, August 2025: 0 of 30 heavy-rain taluka-days reached p ≥ 0.5).
   # Taluka EFI = highest cell EFI in the taluka; red also needs SOT ≥ 0 (≥10 % of members beyond the
-  # climate's 99th percentile). PLACEHOLDERS chosen on the August replay itself; re-tune on September.
+  # climate's 99th percentile). PLACEHOLDERS chosen on the August replay itself; unchanged since.
   rain_efi:
     red:    {min_efi: 0.9, min_sot: 0.0}
     orange: {min_efi: 0.75}
