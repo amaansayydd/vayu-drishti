@@ -85,3 +85,11 @@ Taluka-days from the same storm are not independent, so treat small differences 
 - **The fixed 64.5 mm rule is a weak rival.** Plain forecast rain ranks days about as well as the EFI. The EFI
   wins against 64.5 mm because it corrects for the model being too dry. A bias-corrected millimetre rule would
   do that too. It has since been built: the EFI is not shown to beat it. See [corrected_mm_rule.md](corrected_mm_rule.md).
+
+## Update, 30 Dec 2026: 2021–24
+
+On four more monsoons ([hindcast_2021_24.md](hindcast_2021_24.md)) two statements above do not hold:
+
+- **"District false alarms are rare" was a 2025 result.** In 2021–24 only 13 of 36 day-1 district warnings came true, and 71 event
+  days were missed. So false alarms are also about *whether*, not only *where*.
+- **The EFI is not the best trigger.** GEFS's plain mean rain ranks heavy-rain days better.

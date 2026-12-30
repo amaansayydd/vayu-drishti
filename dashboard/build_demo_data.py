@@ -1,5 +1,5 @@
 """Copy the few files the dashboard needs into dashboard/demo_data/, so it can run where data/ does not exist
-(Streamlit Community Cloud). Run after `vayu replay` for each event in EVENTS and `vayu corrected-mm`:
+(Streamlit Community Cloud). Run after `vayu replay` for each event in EVENTS `vayu corrected-mm` and `vayu hindcast`:
 
     uv run python dashboard/build_demo_data.py
 
@@ -46,6 +46,10 @@ def main() -> None:
         for f in sorted(src.glob("*.nc")):          # the dashboard only draws the EFI over Nanded
             with xr.open_dataset(f) as ds:
                 ds[["efi"]].sel(**box).to_netcdf(OUT / "replay" / event / f.name)
+
+    hindcast = data_path(cfg, "outputs") / "hindcast" / "hindcast_2021_24.csv"      # counts only, from `vayu hindcast`
+    if hindcast.exists():
+        shutil.copy2(hindcast, OUT / hindcast.name)
 
     obs = data_path(cfg, "obs")
     shutil.copy2(sorted(obs.glob("imd_rain_talukas_*.csv"))[-1], OUT / "obs" / "imd_rain_talukas.csv")

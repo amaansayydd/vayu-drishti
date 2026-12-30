@@ -213,6 +213,8 @@ def main(argv: list[str] | None = None) -> int:
                                             + [f"vayu replay --event {e}" for e in missing])); return 1
         r = run(cfg, data_path(cfg, "zarr"), data_path(cfg, "outputs"), pd.read_csv(final[-1]),
                 load(data_path(cfg, "boundaries")))
+        out = data_path(cfg, "outputs") / "hindcast"; out.mkdir(parents=True, exist_ok=True)
+        r["tables"]["Same, day 1, by year"].to_csv(out / "hindcast_2021_24.csv", index=False)   # shown on the dashboard
         for name, table in r["tables"].items():
             print(f"\n{name}"); print(table.round(2).to_string(index=False))
         print("\nDifferences, day 1, 95 % interval from 5-day blocks:")

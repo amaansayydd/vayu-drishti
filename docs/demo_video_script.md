@@ -78,7 +78,8 @@ plainly what is not done yet.
 > "We score every proposal against IMD's observed rainfall. On day 1, the fixed millimetre rule caught
 > 0 of 30 heavy-rain taluka-days. Our EFI proposals caught 19 of 30. About half of the flags were false
 > alarms, which is why a forecaster reviews each one. Then we froze the rules and tested other months: 3 of 4
-> in September, but only 1 of 7 in June and July. It sees big spells better than small ones, and we show that."
+> in September, but only 1 of 7 in June and July. It sees big spells better than small ones. On four
+> earlier monsoons it caught 77 of 194, and GEFS's plain rain amounts did better, so that is what we change next."
 - Optional, terminal: run `uv run vayu replay --event monsoon_2025_aug`.
 > "A whole month of forecasts, for 10 days ahead and 16 talukas, re-runs in well under a minute on a student laptop.
 > No GPU, only free and open data."
@@ -103,6 +104,7 @@ plainly what is not done yet.
 | Day-1 verification (±1 day) | Fixed mm rule: **0 / 30**. EFI proposals: **19 / 30** heavy-rain taluka-days, false-alarm ratio 0.53 |
 | Later tests, day 1, same rules | September: **3 / 4** caught, 13 of 16 warnings false. June–July (untouched): **1 / 7** caught. All three periods: **23 / 41** |
 | EFI vs bias-corrected mm rule, two tests, day 1 | Both caught **4 / 11**; false warnings 14 (EFI) vs 44, mostly one wet spell (22–26 July). Ranking of days: not shown to differ |
+| Largest test: 2021–24, day 1 | 194 heavy-rain taluka-days. EFI caught **77**, 190 false. Plain mean rain, cut to as many warnings, caught **116**, 142 false |
 | Runtime | September ≈ 20 s, June–July (67 runs) ≈ 40 s on a laptop, four cores |
 
 ## Do not say
@@ -114,7 +116,9 @@ plainly what is not done yet.
 - That the NCMRWF replay is done. It is not run yet; every result here is from NOAA GEFS.
 - That the colour thresholds are validated. They were chosen on August and did poorly on June–July.
 - That the forecast "predicted 201 mm". It flagged *unusual* rain one day ahead; GEFS itself forecast ~45 mm.
-- That we know IMD's exact date stamp. It is unverified, which is why matches use ±1 day.
+- That IMD's date stamp is confirmed. Every season points to the day the 24 h ends, but IMD has not confirmed it, so matches use ±1 day.
+- That the EFI gives fewer false warnings, or is better because it knows the season. 2025 hinted at that; 2021–24 showed the opposite.
+- That district warnings almost always come true. 8 of 8 did in 2025, but only 13 of 36 in 2021–24.
 
 ## Credits to show (end card or description)
 

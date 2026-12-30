@@ -4,7 +4,10 @@
 raining too little? The old comparison, against a fixed 64.5 mm, could not answer that: GEFS almost never
 reaches 64.5 mm at 25 km, so that rule never fires.
 
-**Answer so far (28 Dec 2026): not shown.** With the correction learned from 2021–24, the EFI ranks days somewhat better
+**Superseded, 30 Dec 2026:** on 2021–24, with 194 heavy-rain taluka-days, plain mean rain beat the EFI, and the season adjustment
+praised below turned out to be its weakness. See [hindcast_2021_24.md](hindcast_2021_24.md).
+
+**Answer on 2025 alone (28 Dec 2026): not shown.** With the correction learned from 2021–24, the EFI ranks days somewhat better
 than the corrected rule, but the interval just includes 0. GEFS's plain mean rain, uncorrected, ranks them as well as the
 EFI. What the EFI did do on the tests is give fewer false warnings with a cut-off chosen in August. The final result is
 in the last section; the first version, fitted on August alone, comes before it.
@@ -119,5 +122,4 @@ amount, and on 45 % of the heavy-rain cases no member gets there (84 % of all ca
 - **The correction varies by year:** 64.5 mm corresponds to 46 mm in GEFS over the four years, but 36 mm in 2022 alone and
   62 mm in 2024.
 
-**To settle it:** score both rules on 2021–24 as well, holding out each year in turn. IMD has 194 heavy-rain taluka-days there,
-against 41 in the 2025 periods, and all the data is already on disk.
+**Settled since:** see [hindcast_2021_24.md](hindcast_2021_24.md).

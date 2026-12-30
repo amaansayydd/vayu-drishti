@@ -1,0 +1,13 @@
+year,lead_day,rule,heavy,caught,warnings,false
+2021,1,EFI,55,26,111,86
+2021,1,plain mean rain,55,36,104,62
+2021,1,corrected mm,55,35,113,73
+2022,1,EFI,66,2,18,16
+2022,1,plain mean rain,66,39,75,35
+2022,1,corrected mm,66,35,67,29
+2023,1,EFI,55,36,55,28
+2023,1,plain mean rain,55,47,130,72
+2023,1,corrected mm,55,47,146,90
+2024,1,EFI,18,13,71,60
+2024,1,plain mean rain,18,15,131,116
+2024,1,corrected mm,18,15,212,192

@@ -72,11 +72,13 @@ if use_demo:
     imd_csvs = sorted((DEMO / "obs").glob("imd_rain_talukas*.csv"))
     imd_ncs = sorted((DEMO / "obs").glob("imd_rain_realtime*.nc"))
     boundaries_path = DEMO / "boundaries" / "nanded_talukas_osm.gpkg"
+    hindcast_path = DEMO / "hindcast_2021_24.csv"
 else:
     replay_dirs = {e: data_path(cfg, "outputs") / "replay" / "gefs" / e for e in EVENTS}
     imd_csvs = sorted(data_path(cfg, "obs").glob("imd_rain_talukas_*.csv"))
     imd_ncs = sorted(data_path(cfg, "obs").glob("imd_rain_realtime_*.nc"))
     boundaries_path = data_path(cfg, "boundaries")
+    hindcast_path = data_path(cfg, "outputs") / "hindcast" / "hindcast_2021_24.csv"
 available = [e for e in EVENTS if (replay_dirs[e] / "talukas.csv").exists()] if boundaries_path.exists() else []
 
 
@@ -315,7 +317,7 @@ with tab_event:
         ax.legend(h1 + h2, l1 + l2, loc="upper left", fontsize=8, ncol=2)
         fig.autofmt_xdate(); fig.tight_layout()
         st.pyplot(fig)
-        st.caption("IMD's date stamp is unverified: a peak can sit one day either side of the forecast's rain day.")
+        st.caption("IMD seems to stamp each 24 h with the day it ends (not confirmed by IMD), so a peak usually sits one day after the forecast's rain day.")
 
         pick = st.selectbox("Taluka", talukas["name"].tolist(), index=talukas["name"].tolist().index("Loha"))
         t_obs = imd[(imd["taluka"] == pick) & imd["date"].isin(days)].set_index("date")["mean_mm"].reindex(days)
@@ -383,6 +385,25 @@ def season_table(stamps: tuple[tuple[str, float], ...], imd: pd.DataFrame) -> pd
 with tab_verify:
     from vayu.replay import verify
 
+    if hindcast_path.exists():
+        st.markdown("**The largest test: monsoons 2021–24, forecast day 1.** 488 runs, 194 heavy-rain taluka-days. Each year "
+                    "is scored using only the other three; cut-offs are the August 2025 ones, unchanged.")
+        h = pd.read_csv(hindcast_path)
+        h = pd.concat([h, h.groupby("rule", as_index=False)[["heavy", "caught", "warnings", "false"]].sum().assign(year="All")])
+        h["year"] = h["year"].astype(str)
+        wide = h.pivot(index="year", columns="rule", values=["caught", "false"])
+        rules = {"EFI": "EFI", "plain mean rain": "plain mean rain", "corrected mm": "corrected mm"}
+        st.dataframe(pd.DataFrame({"Year": wide.index, "Heavy-rain taluka-days": h[h["rule"] == "EFI"].set_index("year")["heavy"]
+                                   .reindex(wide.index).to_numpy(),
+                                   **{f"Caught · {n}": wide[("caught", r)].to_numpy() for r, n in rules.items()},
+                                   **{f"False · {n}": wide[("false", r)].to_numpy() for r, n in rules.items()}}),
+                     hide_index=True, use_container_width=True)
+        st.warning("**GEFS's plain mean rain did better than the EFI.** It ranks heavy-rain days better (score 0.79 against 0.72, "
+                   "where 0.5 is chance; the gap is well outside the noise). Cut to give as many warnings as the EFI, it "
+                   "caught 116 of 194 against 77, with 142 false warnings against 190. Why: most of Nanded's heavy rain falls "
+                   "in July, when heavy rain is normal for GEFS, so the EFI marks it down. The colours on this dashboard "
+                   "still come from the EFI. Details: docs/hindcast_2021_24.md.")
+
     if imd is not None:
         st.markdown("**All 2025 replays, forecast day 1.** August chose the colour rules, September was used to compare "
                     "rules, and June–July is the only fully untouched test.")
@@ -422,8 +443,9 @@ with tab_verify:
             "POD": vd["POD"].round(2),
             "FAR": vd["FAR"].round(2).astype(object).where(vd["FAR"].notna(), "–"),
         }), hide_index=True, use_container_width=True)
-        st.caption("Taluka-level false alarms are mostly about *where*, not *whether*: at 25 km the forecast "
-                   "sees a district-wide signal but cannot place the patchy downpours. So when most talukas "
+        st.caption("In 2025 taluka-level false alarms were mostly about *where*, not *whether*: at 25 km the forecast "
+                   "sees a district-wide signal but cannot place the patchy downpours. That did not hold in 2021–24, "
+                   "when only 13 of 36 day-1 district warnings came true. When most talukas "
                    "are flagged, the district summary says 'heavy rain likely at a few places' instead of "
                    "implying every taluka will get it. Rules tried and rejected: see docs/false_alarms.md.")
         d1, a1 = v_efi.iloc[0], v_abs.iloc[0]
@@ -444,7 +466,8 @@ Each run is turned into daily rain per member.
 **2 · Compare with the model's own past.** For each grid cell and forecast day, the forecast is compared with
 3,844 past GEFS forecasts for the same lead day and season (±15 days, 2021–2024; 2025 held out). The
 **Extreme Forecast Index** (EFI, ECMWF's method) says how unusual the forecast is for *this* model, which
-works even when the model is too dry in absolute millimetres.
+works even when the model is too dry in absolute millimetres. On 2021–24, though, GEFS's plain mean rain picked out
+heavy-rain days better than the EFI (see Verification).
 
 **3 · Taluka proposals.** Cells are aggregated to Nanded's 16 talukas (OpenStreetMap boundaries). Each taluka
 gets a proposed IMD colour from the IMD rain thresholds (share of members) or the EFI, whichever is higher,

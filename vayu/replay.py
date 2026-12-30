@@ -117,8 +117,8 @@ def rain_day(init: dt.date, lead_day: int) -> dt.date:
     """Calendar date a lead day's 24 h rain belongs to. Lead day d covers 00 UTC (d-1) .. 00 UTC d after
     init, i.e. 05:30 IST on the rain day to 05:30 IST the next morning, so it is labelled with the day
     it STARTS. IMD's real-time grid ends its 24 h at 08:30 IST, but which date it stamps (start or end
-    day) is UNVERIFIED: day-1 correlations with IMD favour different alignments depending on which runs
-    are included, so match observations within ±1 day (compare_with_imd(..., day_shift)).
+    day) is not confirmed by IMD. Day-1 correlations favour the END day (IMD date = rain day + 1) in all of
+    2021-24 and in all three 2025 replays; until IMD confirms it, match observations within ±1 day (compare_with_imd(..., day_shift)).
     """
     return init + dt.timedelta(days=lead_day - 1)
 

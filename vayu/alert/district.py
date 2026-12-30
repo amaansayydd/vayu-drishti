@@ -3,7 +3,8 @@
 Why: at 25 km (GEFS) the forecast knows *when* a district will get heavy rain far better than *which*
 talukas. In the 2025 replays all 8 day-1 district warnings verified (heavy rain somewhere in Nanded within
 ±1 day), yet most flagged talukas stayed below 64.5 mm, because the rain fell in patches the model cannot
-place. (It also missed 16 of 24 event days, so no warning does not mean no rain.) So when most of the
+place. (It also missed 16 of 24 event days, so no warning does not mean no rain. And 2021-24 was much worse:
+13 of 36 district warnings came true, see docs/hindcast_2021_24.md.) So when most of the
 district is flagged, the summary says "heavy rain likely at a few places" instead of implying every taluka
 will get it; when only a few are flagged, it names them.
 
