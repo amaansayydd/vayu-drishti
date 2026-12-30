@@ -66,8 +66,8 @@ def climate_for_lead(paths: list[Path], lead_index: int, n_q: int) -> dict[str, 
 
 
 def replay_init(cfg: dict[str, Any], init: dt.date, zarr_dir: Path, climate: dict[str, Any], talukas,
-                n_q: int = 100) -> tuple[xr.Dataset, list[dict[str, Any]]]:
-    fc = xr.open_zarr(zarr_dir / f"{init.isoformat()}.zarr").load()
+                n_q: int = 100, max_lead: int | None = None) -> tuple[xr.Dataset, list[dict[str, Any]]]:
+    fc = xr.open_zarr(zarr_dir / f"{init.isoformat()}.zarr").isel(lead_day=slice(0, max_lead)).load()
     clim_paths, missing = run_climate(zarr_dir, init, climate)
     if not clim_paths:
         raise FileNotFoundError(f"No model-climate runs on disk for {init}; run `vayu climate` first")
@@ -129,8 +129,8 @@ def _f(x: float) -> float | None:
 
 def _replay_to_file(args: tuple) -> tuple[dt.date, int, list[dict[str, Any]]]:
     """One init date in a worker process: write its fields, return the number of climate runs and the rows."""
-    cfg, init, zarr_dir, climate, talukas, n_q, out = args
-    ds, r = replay_init(cfg, init, zarr_dir, climate, talukas, n_q)
+    cfg, init, zarr_dir, climate, talukas, n_q, max_lead, out = args
+    ds, r = replay_init(cfg, init, zarr_dir, climate, talukas, n_q, max_lead)
     ds.to_netcdf(out)
     return init, int(ds.attrs["climate_runs"]), r
 
@@ -147,7 +147,7 @@ def replay_event(cfg: dict[str, Any], event: str, zarr_root: Path, out_root: Pat
     tasks = []
     for init in event_dates(cfg, event):
         if (zarr_dir / f"{init.isoformat()}.zarr").exists():
-            tasks.append((cfg, init, zarr_dir, climate, talukas, n_q, out_dir / f"{init.isoformat()}.nc"))
+            tasks.append((cfg, init, zarr_dir, climate, talukas, n_q, cfg["events"][event].get("max_lead"), out_dir / f"{init.isoformat()}.nc"))
         else:
             log(f"  {init}: no forecast on disk, skipped")
     # Contiguous chunks: neighbouring dates share most of their climate runs, so each worker's cache stays warm.

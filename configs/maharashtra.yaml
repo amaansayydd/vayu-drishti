@@ -46,6 +46,13 @@ events:
     source: gefs              # NCMRWF has NO August 2025 in TIGGE -> NOAA GEFS (dynamical.org)
     init_dates: ["2025-08-07", "2025-08-29"]
 
+  # Four earlier monsoons for a larger test (docs/hindcast_2021_24.md). These runs also serve as the EFI's climate;
+  # the climate code always leaves out the forecast's own year, so each year is scored against the other three.
+  monsoon_2021_gefs: {source: gefs, init_dates: ["2021-06-01", "2021-09-30"], max_lead: 3}
+  monsoon_2022_gefs: {source: gefs, init_dates: ["2022-06-01", "2022-09-30"], max_lead: 3}
+  monsoon_2023_gefs: {source: gefs, init_dates: ["2023-06-01", "2023-09-30"], max_lead: 3}
+  monsoon_2024_gefs: {source: gefs, init_dates: ["2024-06-01", "2024-09-30"], max_lead: 3}
+
 # TIGGE via the ECMWF Data Store (ECDS, dataset "tigge-forecasts"). The Web API route closed 27 May 2026.
 tigge:
   origin: ncmrwf          # ECDS name (MARS origin code was "dems")
@@ -127,6 +134,13 @@ colour_rules:
 corrected_mm:
   calibration_event: monsoon_2025_aug
   test_events: [monsoon_2025_sep_gefs, monsoon_2025_junjul_gefs]
+
+# Cut-offs carried over from August 2025, unchanged, for the 2021-24 test (docs/hindcast_2021_24.md). Each gave about as
+# many August day-1 warnings as the EFI rule. The EFI's own cut-off is colour_rules.rain_efi.yellow.
+hindcast:
+  events: [monsoon_2021_gefs, monsoon_2022_gefs, monsoon_2023_gefs, monsoon_2024_gefs]
+  corrected_min_members: 4         # of 31
+  mean_rain_min_mm: 28.072
 
 # EFI percentiles: midpoints 0.5..99.5 (see vayu.detect.efi).
 efi:

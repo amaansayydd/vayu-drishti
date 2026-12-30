@@ -12,6 +12,7 @@
   vayu obs-years                               IMD final yearly rain, 2021-2024, per taluka (~100 MB)
   vayu replay --event monsoon_2025_aug         EFI/SOT + taluka proposals for every run, checked against IMD
   vayu corrected-mm                            bias-corrected mm rule vs the EFI on every GEFS replay
+  vayu hindcast                                EFI vs millimetre rules on the 2021-2024 monsoons, own year held out
   vayu demo-cap                                write a sample CAP 1.2 file from SYNTHETIC data
 """
 
@@ -61,8 +62,9 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("climate-dates"); p.add_argument("--date", type=_date, required=True)
     sub.add_parser("boundaries")
     p = sub.add_parser("obs-rain"); p.add_argument("--start", required=True); p.add_argument("--end", required=True)
-    p = sub.add_parser("replay"); p.add_argument("--event", required=True)
+    p = sub.add_parser("replay"); p.add_argument("--event", required=True); p.add_argument("--jobs", type=int, default=4)
     sub.add_parser("obs-years")
+    sub.add_parser("hindcast")
     p = sub.add_parser("corrected-mm"); p.add_argument("--fit", choices=["climate", "window", "august"], default="climate")
     sub.add_parser("demo-cap")
 
@@ -181,9 +183,10 @@ def main(argv: list[str] | None = None) -> int:
         if not bpath.exists():
             print("Run `vayu boundaries` first."); return 1
         csv = replay_event(cfg, a.event, data_path(cfg, "zarr"), data_path(cfg, "outputs"), load(bpath),
-                           log=lambda m: print(m, flush=True))
+                           log=lambda m: print(m, flush=True), jobs=a.jobs)
         print(f"wrote {csv}")
-        imd = sorted(data_path(cfg, "obs").glob("imd_rain_talukas_*.csv"))
+        final = cfg["events"][a.event]["init_dates"][0] < "2025"      # 2021-24: IMD's final data, else real-time
+        imd = sorted(data_path(cfg, "obs").glob("imd_final_talukas_*.csv" if final else "imd_rain_talukas_*.csv"))
         if imd:
             r = best_day_shift(pd.read_csv(csv), pd.read_csv(imd[-1]))
             print("Day-1 forecast vs IMD taluka rain, correlation by IMD date shift: "
@@ -195,6 +198,26 @@ def main(argv: list[str] | None = None) -> int:
 
         out = build_years(cfg, cfg["gefs"]["climate"]["years"], data_path(cfg, "obs"), load(data_path(cfg, "boundaries")))
         print(f"wrote {out}  (IMD final data; stays in data/, never commit it)")
+
+    elif a.cmd == "hindcast":
+        import pandas as pd
+
+        from vayu.boundaries import load
+        from vayu.verify.hindcast import run
+
+        missing = [e for e in cfg["hindcast"]["events"]
+                   if not (data_path(cfg, "outputs") / "replay" / "gefs" / e / "talukas.csv").exists()]
+        final = sorted(data_path(cfg, "obs").glob("imd_final_talukas_*.csv"))
+        if missing or not final:
+            print("Run first: " + ", ".join(([] if final else ["vayu obs-years"])
+                                            + [f"vayu replay --event {e}" for e in missing])); return 1
+        r = run(cfg, data_path(cfg, "zarr"), data_path(cfg, "outputs"), pd.read_csv(final[-1]),
+                load(data_path(cfg, "boundaries")))
+        for name, table in r["tables"].items():
+            print(f"\n{name}"); print(table.round(2).to_string(index=False))
+        print("\nDifferences, day 1, 95 % interval from 5-day blocks:")
+        for name, (d, lo, hi) in r["differences"].items():
+            print(f"  {name}: {d:+.3f} ({lo:+.3f} to {hi:+.3f})")
 
     elif a.cmd == "corrected-mm":
         import pandas as pd
