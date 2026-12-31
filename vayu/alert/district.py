@@ -1,12 +1,10 @@
 """District summary on top of the taluka proposals.
 
 Why: at 25 km (GEFS) the forecast knows *when* a district will get heavy rain far better than *which*
-talukas. In the 2025 replays all 8 day-1 district warnings verified (heavy rain somewhere in Nanded within
-±1 day), yet most flagged talukas stayed below 64.5 mm, because the rain fell in patches the model cannot
-place. (It also missed 16 of 24 event days, so no warning does not mean no rain. And 2021-24 was much worse:
-13 of 36 district warnings came true, see docs/hindcast_2021_24.md.) So when most of the
-district is flagged, the summary says "heavy rain likely at a few places" instead of implying every taluka
-will get it; when only a few are flagged, it names them.
+talukas, because the rain falls in patches the model cannot place. So when most of the district is flagged, the
+summary says "heavy rain possible at a few places" instead of implying every taluka will get it; when only a few
+are flagged, it names them. "Possible", not "likely": on 2021-24 about half of the day-1 district warnings came
+true (20 of 37), and most event days were missed, so no warning does not mean no rain.
 
 Fixed templates, no language model. The Marathi wording still needs a native speaker's review.
 """
@@ -37,7 +35,7 @@ def district_summary(rows: list[dict[str, Any]], district: str, district_mr: str
         en = f"{district} district, {date}: no warning proposed."
         mr = f"{district_mr} जिल्हा, {date}: कोणताही इशारा प्रस्तावित नाही."
     elif wide:
-        en = (f"{c_en} for {district} district, {date}: heavy rain likely at a few places. The signal covers "
+        en = (f"{c_en} for {district} district, {date}: heavy rain possible at a few places. The signal covers "
               f"{n} of {n_total} talukas; the forecast cannot pinpoint which ones will get it.")
         mr = (f"{district_mr} जिल्ह्यासाठी {c_mr} इशारा, {date}: काही ठिकाणी मुसळधार पावसाची शक्यता. संकेत "
               f"{n_total} पैकी {n} तालुक्यांवर आहे; नेमक्या कोणत्या तालुक्यांत पाऊस पडेल हे अंदाजावरून सांगता येत नाही.")

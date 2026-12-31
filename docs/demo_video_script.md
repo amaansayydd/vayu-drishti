@@ -37,57 +37,54 @@ plainly what is not done yet.
 > threshold never raises an alarm."
 
 ### 2 · The idea (0:30–1:00), still on the header, or the "How it works" tab
-> "Our idea: don't ask whether the model forecasts 115 mm. Ask whether the forecast is **unusual for this
-> model** at this time of year. For every forecast we compare the 31 ensemble members with 3,844 past
-> forecasts from the same model: the same lead time, within 15 days of the date, from 2021 to 2024. That
-> gives the Extreme Forecast Index, the method ECMWF uses: 0 means normal, 1 means beyond anything in the
-> model's own history."
+> "Our idea: learn what this model's numbers really mean. We took four monsoons of its past forecasts, 2021 to 2024, and
+> compared them with the rain IMD measured. When the model says 32 mm or more for a taluka tomorrow, really heavy rain
+> followed about 4 times in 10. So that is where our yellow starts. Beside it we show the Extreme Forecast Index, the method ECMWF uses: how
+> unusual is this forecast for this time of year?"
 
 ### 3 · The forecaster's screen (1:00–2:15), tab "Forecaster review"
 - Sidebar: **Model run 2025-08-14**, **Forecast day 1** (this is the default).
-> "Here is the real forecast from 14 August 2025, as a duty forecaster would have seen it. Left: the EFI.
-> All of Nanded is red, so the model is far wetter than usual. Middle: proposed IMD colours per taluka.
-> Hadgaon and Himayatnagar are orange; most other talukas are yellow."
-- Point at the first **ORANGE Hadgaon** card.
-> "Every proposal comes with a plain reason. Here, 27 of 31 forecasts are above the model's own 90th
-> percentile, and the EFI is 0.78."
-- Click **IMD date shown → next date**. The right-hand map changes to 15 Aug.
-> "And this is what IMD actually recorded: heavy rain in several talukas, 119 mm in Mudkhed. Note that the
-> model itself only forecast about 38 mm. Against IMD's 64.5 mm threshold that raises nothing; the EFI raises a warning."
+> "Here is the real forecast from 14 August 2025, as a duty forecaster would have seen it. Top left: the model's forecast rain.
+> Top right: our proposed IMD colour for each taluka. Seven are yellow. Bottom left: how unusual it is. All red, so far wetter than
+> normal for mid-August."
+- Scroll to the **YELLOW Mudkhed** card.
+> "Every proposal comes with a plain reason. For Mudkhed: the average forecast is 35 mm, and 18 of 31 forecasts give at least 32.
+> And it is honest about itself: in past seasons, heavy rain followed about 3 in 10 proposals like this."
+- Scroll up and click **IMD date shown → next date**. The observed-rain map changes to 15 Aug.
+> "And this is what IMD recorded: 119 mm in Mudkhed. IMD's 64.5 mm limit, applied straight to this model, would have
+> raised nothing."
 - Switch the language to **मराठी**.
 > "Reasons are generated in Marathi as well, for district and taluka officials."
   *(Optional: read the first Marathi reason aloud.)*
 - Switch back to **English**.
 
 ### 4 · Human in the loop → CAP alert (2:15–2:50)
-- Click **Approve** on Hadgaon. Type a name in **Reviewing forecaster**. Open **Preview CAP XML** and scroll a little.
+- Click **Approve** on Mudkhed. Type a name in **Reviewing forecaster**. Open **Preview CAP XML** and scroll a little.
 > "Nothing is sent automatically. The forecaster approves or rejects each proposal. Approved alerts are
 > exported in CAP 1.2, the Common Alerting Protocol used by India's national alerting system, in English and
 > Marathi. While this is a pilot, every alert is marked status Test."
 - (Optional) Click the download button to show the zip.
 
 ### 5 · Did it see the other events? (2:50–3:30), tab "Event timeline"
-> "Here is the whole month. Bars are IMD's observed rain; lines are the highest taluka EFI, forecast one,
-> three and five days ahead. The EFI rises with each spell: 14 to 18 August, then 28 August. For the
-> 18 August rain, the signal was already there five days ahead."
+> "Here is the whole month. Bars are IMD's observed rain; lines are our forecast, one, three and five days ahead. The model
+> always forecasts too little, but it rises with each spell. For 18 August, the signal was already there five days ahead."
 - Optional: in the **Taluka** box choose **Loha**.
-> "For Loha, the 201 mm day was flagged only one day ahead. That is the honest limit of a 25 km global
-> model, and it is why we are adding NCMRWF's ensemble and downscaling next."
+> "For Loha's 201 mm day the model gave only 30 mm, just under our yellow line, so we missed it. That is the honest limit of a
+> 25 km global model, and it is why we want NCMRWF's finer ensemble next."
 
 ### 6 · Verification (3:30–4:05), tab "Verification vs IMD"
-> "We score every proposal against IMD's observed rainfall. On day 1, the fixed millimetre rule caught
-> 0 of 30 heavy-rain taluka-days. Our EFI proposals caught 19 of 30. About half of the flags were false
-> alarms, which is why a forecaster reviews each one. Then we froze the rules and tested other months: 3 of 4
-> in September, but only 1 of 7 in June and July. It sees big spells better than small ones. On four
-> earlier monsoons it caught 77 of 194, and GEFS's plain rain amounts did better, so that is what we change next."
+> "We score every proposal against IMD's observed rainfall. We first built this on the Extreme Forecast Index. Then we tested it on
+> four more monsoons, 194 heavy-rain cases, and found that plain forecast rain did better: 118 caught against 77, with the
+> same number of false warnings. So we switched. On 2025 the two were about equal: 19 against 23 of 41. About 6 in 10
+> warnings are still false, which is why a forecaster reviews each one."
 - Optional, terminal: run `uv run vayu replay --event monsoon_2025_aug`.
 > "A whole month of forecasts, for 10 days ahead and 16 talukas, re-runs in well under a minute on a student laptop.
 > No GPU, only free and open data."
 
 ### 7 · What's next and close (4:05–4:40)
 > "Next: use NCMRWF's finer 12 km ensemble to catch the smaller events we miss today; and run in shadow mode alongside IMD Mumbai and the
-> Nanded district administration through one monsoon. VAYU-DRISHTI: a forecast that knows what is unusual,
-> and says so in Marathi. Thank you."
+> Nanded district administration through one monsoon. VAYU-DRISHTI: warnings that say how far
+> you can trust them, in Marathi. Thank you."
 
 ---
 
@@ -98,27 +95,28 @@ plainly what is not done yet.
 | Forecast | NOAA GEFS, 31 members, 0.25° (~25 km), 10 days; 23 runs, 7–29 Aug 2025 |
 | Model climate | 124 past runs × 31 members = **3,844** forecasts per grid cell and lead day (2021–24, ±15 days, 2025 held out) |
 | Observations | IMD real-time 0.25° gridded rainfall, Jun–Sep 2025 (**provisional**), area-weighted per taluka |
-| 14 Aug run, day 1 | 2 orange (Hadgaon EFI 0.78, 27/31 members above Q90; Himayatnagar 0.77), 11 yellow. GEFS mean ≤ 38 mm. IMD 15 Aug: district mean 53 mm, Mudkhed 119 mm |
-| 18 Aug run, day 1 | 5 orange (Degloor, Kandhar, Loha, Mukhed, Naigaon; EFI 0.76–0.82). IMD 18 Aug: Degloor 82 mm (taluka mean), wettest cell 125 mm |
-| 28 Aug run, day 1 | Mukhed orange (EFI 0.80, 29/31 members). IMD 29 Aug: district mean 126 mm, Loha 201 mm, wettest cell 252 mm |
-| Day-1 verification (±1 day) | Fixed mm rule: **0 / 30**. EFI proposals: **19 / 30** heavy-rain taluka-days, false-alarm ratio 0.53 |
-| Later tests, day 1, same rules | September: **3 / 4** caught, 13 of 16 warnings false. June–July (untouched): **1 / 7** caught. All three periods: **23 / 41** |
-| EFI vs bias-corrected mm rule, two tests, day 1 | Both caught **4 / 11**; false warnings 14 (EFI) vs 44, mostly one wet spell (22–26 July). Ranking of days: not shown to differ |
-| Largest test: 2021–24, day 1 | 194 heavy-rain taluka-days. EFI caught **77**, 190 false. Plain mean rain, cut to as many warnings, caught **116**, 142 false |
+| Colour cut-offs (GEFS mean rain) | Yellow 32 / 25 / 23 mm on days 1 / 2 / 3, orange 44 / 33 / 29. Learned on 2021–24. No red |
+| 14 Aug run, day 1 | 7 yellow: Hadgaon 38 mm, Himayatnagar 37, Bhokar 36, Ardhapur 35, Mudkhed 35, Dharmabad 33, Nanded 32. IMD 15 Aug: Mudkhed 119 mm, Ardhapur 71; the south (Degloor 86, Loha 82, Kandhar 79) was missed |
+| 18 Aug run, day 1 | 5 orange (Mukhed and Degloor 55 mm, Kandhar 52, Biloli 45, Naigaon 44), 11 yellow. IMD 18 Aug: Degloor 82 mm |
+| 28 Aug run, day 1 | Mukhed orange (45 mm), Degloor and Kandhar yellow. IMD 29 Aug: 14 talukas had heavy rain, Loha 201 mm (stayed green, forecast 30 mm) |
+| **Largest test: 2021–24, day 1**, each year held out | **118 of 194** caught, 307 warnings, 190 false (62 %). Old EFI rule: 77 caught, 255 warnings, 190 false |
+| All 2025, day 1 | **19 of 41** caught, 42 of 61 warnings false (Aug 16/30, Sep 3/4, Jun–Jul **0/7**). Old EFI rule: 23 of 41, 44 false |
+| How often it comes true, day 1 (2021–24) | Yellow about 1 in 3, orange about 1 in 2; very heavy rain after orange only about 1 in 7 |
+| District warnings, day 1 | 2021–24: 20 of 37 came true. 2025: 7 of 8 |
 | Runtime | September ≈ 20 s, June–July (67 runs) ≈ 40 s on a laptop, four cores |
 
 ## Do not say
 
 - That it is operational, or that IMD uses it. It is a prototype in shadow mode.
-- "19 of 30" on its own. Always add 3 of 4 (September) and 1 of 7 (June–July).
-- That the EFI beats millimetre forecasts in general. It beats a fixed 64.5 mm rule. Against a
-  bias-corrected rule it is not shown to be better, and GEFS's plain mean rain ranks days as well as the EFI.
+- "118 of 194" without the false warnings (190), or without 2025 (19 of 41, no better than the old rule, and 0 of 7 in June–July).
+- That the tool proposes red, or that orange means very heavy rain is likely. Neither is true.
+- That the EFI sets the warnings. It did until 31 Dec 2026; now it only shows how unusual the forecast is.
 - That the NCMRWF replay is done. It is not run yet; every result here is from NOAA GEFS.
-- That the colour thresholds are validated. They were chosen on August and did poorly on June–July.
-- That the forecast "predicted 201 mm". It flagged *unusual* rain one day ahead; GEFS itself forecast ~45 mm.
+- That the cut-offs are final. They were tested with each year held out, but on one district and one model.
+- That we warned Loha before its 201 mm. GEFS forecast 30 mm there and it stayed green; only 3 nearby talukas were coloured.
 - That IMD's date stamp is confirmed. Every season points to the day the 24 h ends, but IMD has not confirmed it, so matches use ±1 day.
-- That the EFI gives fewer false warnings, or is better because it knows the season. 2025 hinted at that; 2021–24 showed the opposite.
-- That district warnings almost always come true. 8 of 8 did in 2025, but only 13 of 36 in 2021–24.
+- That the EFI gives fewer false warnings because it knows the season. 2021–24 showed the opposite.
+- That district warnings almost always come true. 7 of 8 did in 2025, but only 20 of 37 in 2021–24.
 
 ## Credits to show (end card or description)
 

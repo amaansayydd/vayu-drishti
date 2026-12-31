@@ -2,12 +2,11 @@
 
     uv run streamlit run dashboard/app.py
 
-Default view: the August 2025 replay for Nanded (NOAA GEFS, EFI against GEFS's own 2021-24 climate),
-with IMD's observed rain beside it. September 2025 is the out-of-sample test: same colour rules, chosen on
-August. Needs `vayu replay --event monsoon_2025_aug` (and `monsoon_2025_sep_gefs`) and `vayu obs-rain`.
+Default view: the August 2025 replay for Nanded (NOAA GEFS), with IMD's observed rain beside it. Forecast rain
+sets the colours (cut-offs learned on 2021-24, docs/rain_colour_rule.md); the EFI is shown beside it. Needs `vayu replay --event monsoon_2025_aug` (and `monsoon_2025_sep_gefs`) and `vayu obs-rain`.
 A SYNTHETIC mode remains for testing the interface without data, with a banner saying so.
 
-Flow: pick a model run and forecast day -> EFI map, proposed taluka colours, IMD observed rain
+Flow: pick a model run and forecast day -> forecast rain and EFI maps, proposed taluka colours, IMD observed rain
 -> forecaster approves/rejects each proposal -> CAP 1.2 (status=Test) download.
 """
 
@@ -35,18 +34,13 @@ from vayu.config import data_path, load_config  # noqa: E402
 
 IMD_RGB = {"green": "#2e7d32", "yellow": "#fbc02d", "orange": "#ef6c00", "red": "#c62828"}
 COLOUR_ORDER = {"red": 0, "orange": 1, "yellow": 2, "green": 3}
-# Replays shown in the sidebar: event name -> (label, default model run). August tuned the EFI colour
-# thresholds; September is scored with them unchanged.
+# Replays shown in the sidebar: event name -> (label, default model run).
 EVENTS = {"monsoon_2025_aug": ("August 2025 replay (NOAA GEFS)", "2025-08-14"),
           "monsoon_2025_sep_gefs": ("September 2025 test (NOAA GEFS)", "2025-09-26"),
           "monsoon_2025_junjul_gefs": ("June–July 2025 test (NOAA GEFS)", "2025-06-26")}
-TEST_NOTE = {
-    "monsoon_2025_sep_gefs": "Out-of-sample test: the EFI colour thresholds (yellow ≥ 0.6, orange ≥ 0.75, red ≥ 0.9) "
-                             "were chosen on August 2025 and are applied to September unchanged.",
-    "monsoon_2025_junjul_gefs": "Untouched test: the colour rules were frozen before any June or July forecast was "
-                                "downloaded, and neither month was used to choose or compare rules.",
-}
 RAIN_LEVELS = [0, 2.5, 15.6, 35.6, 64.5, 115.6, 204.5, 400]          # IMD rain categories (mm/24 h)
+FC_LEVELS = [0, 5, 10, 15, 20, 25, 30, 35, 40, 50, 60, 120]          # GEFS is too dry, so its map needs a finer scale
+FC_CMAP = plt.get_cmap("YlGnBu", len(FC_LEVELS) - 1)
 RAIN_CMAP = ListedColormap(["#f7f7f7", "#c6dbef", "#6baed6", "#2171b5", "#fdae61", "#d7301f", "#67000d"])
 T = {
     "English": {"run": "Model run (00 UTC)", "day": "Forecast day",
@@ -60,11 +54,13 @@ T = {
 }
 # Map text stays in English: matplotlib has no Devanagari shaping (vowel signs and conjuncts would render
 # wrongly), so Marathi appears only in the page text, which the browser shapes correctly.
-MAP_TITLES = {"efi": "EFI · how unusual is the forecast rain", "prop": "Proposed colour per taluka",
+MAP_TITLES = {"rain": "GEFS forecast rain (sets the colours)", "efi": "EFI · how unusual for the season", "prop": "Proposed colour per taluka",
               "obs": "IMD observed rain (provisional)"}
 
 st.set_page_config(page_title="VAYU-DRISHTI", page_icon="🌧️", layout="wide")
 cfg = load_config()
+YELLOW_MM = cfg["colour_rules"]["rain_mean"]["yellow"]["min_mm"]
+ORANGE_MM = cfg["colour_rules"]["rain_mean"]["orange"]["min_mm"]
 DEMO = Path(__file__).resolve().parent / "demo_data"          # written by build_demo_data.py, for hosting
 use_demo = not any((data_path(cfg, "outputs") / "replay" / "gefs" / e / "talukas.csv").exists() for e in EVENTS)
 if use_demo:
@@ -72,13 +68,13 @@ if use_demo:
     imd_csvs = sorted((DEMO / "obs").glob("imd_rain_talukas*.csv"))
     imd_ncs = sorted((DEMO / "obs").glob("imd_rain_realtime*.nc"))
     boundaries_path = DEMO / "boundaries" / "nanded_talukas_osm.gpkg"
-    hindcast_path = DEMO / "hindcast_2021_24.csv"
+    hindcast_dir = DEMO
 else:
     replay_dirs = {e: data_path(cfg, "outputs") / "replay" / "gefs" / e for e in EVENTS}
     imd_csvs = sorted(data_path(cfg, "obs").glob("imd_rain_talukas_*.csv"))
     imd_ncs = sorted(data_path(cfg, "obs").glob("imd_rain_realtime_*.nc"))
     boundaries_path = data_path(cfg, "boundaries")
-    hindcast_path = data_path(cfg, "outputs") / "hindcast" / "hindcast_2021_24.csv"
+    hindcast_dir = data_path(cfg, "outputs") / "hindcast"
 available = [e for e in EVENTS if (replay_dirs[e] / "talukas.csv").exists()] if boundaries_path.exists() else []
 
 
@@ -158,7 +154,7 @@ tx = T[lang]
 mr = lang == "मराठी"
 
 st.title("VAYU-DRISHTI · वायु-दृष्टी")
-st.caption("Extreme-rain early warning for Nanded district: ensemble forecast → how unusual (EFI) → "
+st.caption("Extreme-rain early warning for Nanded district: ensemble rain forecast → "
            "taluka colour proposals with reasons → forecaster approval → CAP alert. Shadow mode: alerts are status=Test.")
 
 if mode.startswith("Synthetic"):
@@ -211,27 +207,39 @@ with tab_review:
     imd_shift = st.radio("IMD date shown", [0, 1], horizontal=True,
                          format_func=lambda k: "same date as rain day" if k == 0 else "next date (IMD's 24 h ends 08:30 IST next morning)")
     obs_date = (pd.Timestamp(rain_day) + pd.Timedelta(days=imd_shift)).strftime("%Y-%m-%d")
-    fig, axes = plt.subplots(1, 3, figsize=(15, 5))
-    e = nanded_crop(fields["efi"])
-    im = axes[0].pcolormesh(e.longitude, e.latitude, e, cmap="RdBu_r", vmin=-1, vmax=1, shading="nearest")
-    fig.colorbar(im, ax=axes[0], fraction=0.046, pad=0.02, label="EFI")
-    style_axes(axes[0], talukas, MAP_TITLES["efi"])
+    fig, grid_axes = plt.subplots(2, 2, figsize=(13, 11))
+    axes = grid_axes.ravel()
+    g = nanded_crop(fields["ens_mean"])
+    im = axes[0].pcolormesh(g.longitude, g.latitude, g, cmap=FC_CMAP, norm=BoundaryNorm(FC_LEVELS, FC_CMAP.N), shading="nearest")
+    fig.colorbar(im, ax=axes[0], fraction=0.046, pad=0.02, label="mm / 24 h, average of 31 forecasts", ticks=FC_LEVELS)
+    style_axes(axes[0], talukas, MAP_TITLES["rain"])
 
     cols = [IMD_RGB[day_rows.set_index("unit").loc[n, "colour"]] for n in talukas["name"]]
     talukas.plot(ax=axes[1], color=cols, edgecolor="white", linewidth=0.8)
     label_talukas(axes[1], talukas)
     style_axes(axes[1], talukas, MAP_TITLES["prop"])
 
+    e = nanded_crop(fields["efi"])
+    im = axes[2].pcolormesh(e.longitude, e.latitude, e, cmap="RdBu_r", vmin=-1, vmax=1, shading="nearest")
+    fig.colorbar(im, ax=axes[2], fraction=0.046, pad=0.02, label="EFI")
+    style_axes(axes[2], talukas, MAP_TITLES["efi"])
+
     grid = load_imd_grid(imd_ncs[-1] if imd_ncs else None, _stamp(imd_ncs[-1]) if imd_ncs else 0.0)
     if grid is not None and np.datetime64(obs_date) in grid["time"].values:
         o = nanded_crop(grid.sel(time=obs_date))
-        im = axes[2].pcolormesh(o.longitude, o.latitude, o, cmap=RAIN_CMAP,
+        im = axes[3].pcolormesh(o.longitude, o.latitude, o, cmap=RAIN_CMAP,
                                 norm=BoundaryNorm(RAIN_LEVELS, RAIN_CMAP.N), shading="nearest")
-        fig.colorbar(im, ax=axes[2], fraction=0.046, pad=0.02, label="mm / 24 h", ticks=RAIN_LEVELS[:-1])
-    label_talukas(axes[2], talukas)
-    style_axes(axes[2], talukas, f"{MAP_TITLES['obs']}, IMD date {pd.Timestamp(obs_date):%d %b}")
+        fig.colorbar(im, ax=axes[3], fraction=0.046, pad=0.02, label="mm / 24 h", ticks=RAIN_LEVELS[:-1])
+    label_talukas(axes[3], talukas)
+    style_axes(axes[3], talukas, f"{MAP_TITLES['obs']}, IMD date {pd.Timestamp(obs_date):%d %b}")
     fig.tight_layout()
     st.pyplot(fig)
+    d = min(lead, len(YELLOW_MM)) - 1
+    st.caption(f"**Colours, forecast day {lead}:** yellow from {YELLOW_MM[d]} mm of forecast rain averaged over the taluka"
+               + (f", orange from {ORANGE_MM[lead - 1]} mm" if lead <= len(ORANGE_MM) else "; no orange after day 3, and most "
+                  "warnings this far ahead are false")
+               + ". The cut-offs are far below IMD's 64.5 mm because GEFS forecasts too little rain; they were learned on the "
+                 "2021–24 monsoons. The two rain maps use different scales. Red is not proposed: there was no case to learn it from.")
     st.caption("EFI: +1 = every member beyond anything GEFS forecast for this lead day within ±15 days of this date in "
                "2021–24; 0 = a normal forecast. IMD panel: 24 h ending 08:30 IST; IMD's date stamp is "
                "unverified (±1 day). Forecast: NOAA GEFS via dynamical.org (CC BY 4.0). Observations: IMD "
@@ -243,13 +251,13 @@ with tab_review:
             obs_day = imd[imd["date"] == rain_day].set_index("taluka")
             nxt = (pd.Timestamp(rain_day) + pd.Timedelta(days=1)).strftime("%Y-%m-%d")
             obs_next = imd[imd["date"] == nxt].set_index("taluka")
-            tbl = day_rows.set_index("unit")[["colour", "efi", "ens_mean_mm", "p_heavy"]].copy()
+            tbl = day_rows.set_index("unit")[["colour", "ens_mean_mm", "efi", "colour_efi"]].copy()
             tbl["IMD same date (mm)"] = obs_day["mean_mm"]
             tbl["IMD next date (mm)"] = obs_next["mean_mm"]
-            tbl = tbl.rename(columns={"efi": "EFI (max)", "ens_mean_mm": "GEFS mean (mm)", "p_heavy": "P(≥64.5 mm)"})
-            tbl = tbl.sort_values("EFI (max)", ascending=False)
+            tbl = tbl.rename(columns={"ens_mean_mm": "GEFS rain (mm)", "efi": "EFI (max)", "colour_efi": "old EFI rule"})
+            tbl = tbl.sort_values("GEFS rain (mm)", ascending=False)
             st.dataframe(tbl.style.format(precision=2).apply(
-                lambda s: [f"background-color: {IMD_RGB[v]}55" for v in s], subset=["colour"]),
+                lambda s: [f"background-color: {IMD_RGB[v]}55" for v in s], subset=["colour", "old EFI rule"]),
                 use_container_width=True, height=300)
 
     with right:
@@ -294,66 +302,54 @@ with tab_review:
 
 # ---------------- event timeline ----------------
 with tab_event:
-    st.markdown("**Did the EFI see it coming?** IMD observed district rain (bars) against the highest taluka "
-                "EFI forecast for that day, issued 1, 3 and 5 days ahead.")
+    st.markdown("**Did the forecast see it coming?** Top: IMD's observed rain (bars) and the wettest taluka in GEFS's average "
+                "forecast for that day, issued 1, 3 and 5 days ahead (lines). Bottom: how unusual that was (EFI).")
+    LEADS = ((1, "#c62828"), (3, "#ef6c00"), (5, "#7b1fa2"))
+
+    def timeline(bars: list[tuple[pd.Series, str, str]], rows: pd.DataFrame, days: list[str], leads):
+        """IMD bars with GEFS rain lines on the same mm axis, EFI below. `rows` holds one or more talukas."""
+        fig, (ax, ax2) = plt.subplots(2, 1, figsize=(12, 6), sharex=True, height_ratios=[3, 1.3])
+        x = pd.to_datetime(days)
+        for v, colr, label in bars:
+            ax.bar(x, v, color=colr, label=label)
+        for ld, colr in leads:
+            top = rows[rows["lead_day"] == ld].groupby("valid_date")[["ens_mean_mm", "efi"]].max().reindex(days)
+            ax.plot(x, top["ens_mean_mm"], marker="o", ms=3, color=colr, label=f"GEFS forecast, day {ld}")
+            ax2.plot(x, top["efi"], marker="o", ms=3, color=colr)
+        ax.axhline(YELLOW_MM[0], color="#b8860b", lw=0.9, ls="--")
+        ax.axhline(64.5, color="#2171b5", lw=0.8, ls=":")
+        ax.text(x[0], 66.5, "heavy rain (IMD) 64.5 mm", fontsize=8, color="#2171b5")
+        ax.text(x[-1], YELLOW_MM[0] + 2, f"yellow from {YELLOW_MM[0]} mm of GEFS rain (day 1)", fontsize=8, ha="right", color="#8a6508")
+        ax.set_ylabel("mm / 24 h"); ax.legend(loc="upper left", fontsize=8, ncol=2)
+        ax2.axhline(0, color="grey", lw=0.6); ax2.set_ylim(-1, 1); ax2.set_ylabel("EFI")
+        fig.autofmt_xdate(); fig.tight_layout()
+        st.pyplot(fig)
+
     if imd is not None:
         days = sorted(replay["valid_date"].unique())
         obs = imd[imd["date"].isin(days)].groupby("date")["mean_mm"].agg(["mean", "max"]).reindex(days)
-        fig, ax = plt.subplots(figsize=(12, 4))
-        x = pd.to_datetime(days)
-        ax.bar(x, obs["max"], color="#c6dbef", label="IMD wettest taluka (mm)")
-        ax.bar(x, obs["mean"], color="#2171b5", label="IMD district mean (mm)")
-        ax.axhline(64.5, color="#2171b5", lw=0.8, ls=":")
-        ax.text(x[0], 66, "heavy rain 64.5 mm", fontsize=8, color="#2171b5")
-        ax.set_ylabel("IMD rain, mm / 24 h")
-        ax2 = ax.twinx()
-        for ld, colr in ((1, "#c62828"), (3, "#ef6c00"), (5, "#fbc02d")):
-            s = replay[replay["lead_day"] == ld].groupby("valid_date")["efi"].max().reindex(days)
-            ax2.plot(x, s, marker="o", ms=3, color=colr, label=f"max taluka EFI, day {ld}")
-        ax2.axhline(0.6, color="grey", lw=0.8, ls="--")
-        ax2.text(x[-1], 0.62, "yellow ≥ 0.6", fontsize=8, ha="right", color="grey")
-        ax2.set_ylim(-0.2, 1.0); ax2.set_ylabel("EFI")
-        h1, l1 = ax.get_legend_handles_labels(); h2, l2 = ax2.get_legend_handles_labels()
-        ax.legend(h1 + h2, l1 + l2, loc="upper left", fontsize=8, ncol=2)
-        fig.autofmt_xdate(); fig.tight_layout()
-        st.pyplot(fig)
-        st.caption("IMD seems to stamp each 24 h with the day it ends (not confirmed by IMD), so a peak usually sits one day after the forecast's rain day.")
+        timeline([(obs["max"], "#c6dbef", "IMD wettest taluka"), (obs["mean"], "#2171b5", "IMD district mean")], replay, days, LEADS)
+        st.caption("GEFS lines sit far below IMD's bars because the model is too dry; that is why the yellow line is at "
+                   f"{YELLOW_MM[0]} mm. IMD seems to stamp each 24 h with the day it ends (not confirmed by IMD), so a peak "
+                   "usually sits one day after the forecast's rain day.")
 
         pick = st.selectbox("Taluka", talukas["name"].tolist(), index=talukas["name"].tolist().index("Loha"))
         t_obs = imd[(imd["taluka"] == pick) & imd["date"].isin(days)].set_index("date")["mean_mm"].reindex(days)
-        t_fc = replay[(replay["unit"] == pick)].pivot_table(index="valid_date", columns="lead_day", values="efi").reindex(days)
-        fig, ax = plt.subplots(figsize=(12, 3))
-        ax.bar(x, t_obs, color="#2171b5", label=f"IMD {pick} (mm)")
-        ax.set_ylabel("mm")
-        ax2 = ax.twinx()
-        for ld, colr in ((1, "#c62828"), (3, "#ef6c00")):
-            if ld in t_fc:
-                ax2.plot(x, t_fc[ld], marker="o", ms=3, color=colr, label=f"EFI day {ld}")
-        ax2.set_ylim(-0.4, 1.0)
-        h1, l1 = ax.get_legend_handles_labels(); h2, l2 = ax2.get_legend_handles_labels()
-        ax.legend(h1 + h2, l1 + l2, loc="upper left", fontsize=8)
-        fig.autofmt_xdate(); fig.tight_layout()
-        st.pyplot(fig)
+        timeline([(t_obs, "#2171b5", f"IMD {pick}")], replay[replay["unit"] == pick], days, LEADS[:2])
 
 # ---------------- verification ----------------
 LIMITS = {
-    "monsoon_2025_aug": "Honest limits: one month, one district, one model; colour thresholds were chosen on this "
-                        "same month and did much worse on June–July (table at the top); skill fades after "
-                        "day 2; the late-August downpour (201 mm in Loha) was flagged only one day ahead. IMD data "
-                        "is provisional.",
-    "monsoon_2025_sep_gefs": "Out-of-sample result, honestly: 3 of the 4 heavy-rain taluka-days (Kandhar, Loha, "
-                             "Nanded on 27 Sep) were flagged 1-4 days ahead; Mahur's 81 mm on 11 Sep was missed. "
-                             "Day-1 proposals stayed green on every other day of the month, but for 26-27 Sep the EFI "
-                             "coloured all 16 talukas while only 3 got heavy rain (10 of 16 got at least 35.6 mm): "
-                             "too much area is warned at taluka level, though the district warning came true (table above). "
-                             "Only 4 heavy-rain taluka-days, so the scores are noisy. IMD "
-                             "data is provisional.",
-    "monsoon_2025_junjul_gefs": "Weak result: 1 of the 7 heavy-rain taluka-days was caught (Mahur, 26 Jun), one day "
-                                "ahead; the rest were missed. There were few false warnings (5 taluka warnings in "
-                                "67 runs over forecast days 1-3, 4 of them false), but mostly because almost nothing "
-                                "was flagged. Lowering the cut-off does not fix it: the EFI barely separated heavy-rain "
-                                "days from quiet ones here. The district hit on 22 Jul is generous: Kinwat was flagged, "
-                                "Nanded taluka got the rain. IMD data is provisional.",
+    "monsoon_2025_aug": "Honest limits: one month, one district, one model. About half the day-1 taluka warnings were false. The "
+                        "late-August downpour (201 mm in Loha) was seen only one day ahead and only for 3 of the 14 talukas "
+                        "that got heavy rain; Loha itself stayed green. The old EFI rule caught slightly more here (19 against "
+                        "16), but its cut-offs were chosen on this same month. IMD data is provisional.",
+    "monsoon_2025_sep_gefs": "3 of the 4 heavy-rain taluka-days (Kandhar, Loha, Nanded on 27 Sep) were caught, from up to 7 days "
+                             "ahead; Mahur's 81 mm on 11 Sep was missed. Too much area is warned: on 26 Sep, 11 talukas were "
+                             "yellow and 3 got heavy rain. Two to four days ahead, about 9 in 10 warnings were false. "
+                             "Only 4 heavy-rain taluka-days, so the scores are noisy. IMD data is provisional.",
+    "monsoon_2025_junjul_gefs": "Weak result: one day ahead, none of the 7 heavy-rain taluka-days was caught and all 18 warnings "
+                                "were false (14 of them on 25 July; the heavy rain has IMD's date 27 July, just outside the ±1 day window). Two days ahead it caught 4 of 7, with 30 "
+                                "false. The old EFI rule caught 1 of 7 with 1 false warning. IMD data is provisional.",
 }
 
 
@@ -366,69 +362,68 @@ def season_table(stamps: tuple[tuple[str, float], ...], imd: pd.DataFrame) -> pd
     for e, _ in stamps:
         rep = pd.read_csv(replay_dirs[e] / "talukas.csv")
         rep = rep[rep["lead_day"] == 1]
-        c = pd.read_csv(replay_dirs[e] / "corrected_mm.csv")
-        c = rep.merge(c, on=["init_date", "valid_date", "lead_day", "unit"], how="left", validate="1:1")
-        v, a, d = verify(rep, imd).iloc[0], verify(rep, imd, flag="absolute").iloc[0], verify_district(rep, imd).iloc[0]
-        c = verify(c, imd, flag=c["warn_corrected_matched"].eq(True)).iloc[0]
+        v, o, d = verify(rep, imd).iloc[0], verify(rep, imd, flag="colour_efi").iloc[0], verify_district(rep, imd).iloc[0]
         out.append({"Replay": EVENTS[e][0].split(" (")[0], "Heavy-rain taluka-days": int(v["heavy_taluka_days"]),
-                    "Caught · EFI": int(v["detected"]), "Caught · corrected mm": int(c["detected"]),
-                    "False · EFI": int(v["flags"] - v["flags_near_heavy_rain"]),
-                    "False · corrected mm": int(c["flags"] - c["flags_near_heavy_rain"]),
-                    "Caught · fixed mm": int(a["detected"]),
-                    "District-days warned · EFI": int(d["district_days_warned"]), "Came true": int(d["hits"]),
+                    "Caught · forecast rain": int(v["detected"]), "Caught · old EFI rule": int(o["detected"]),
+                    "False · forecast rain": int(v["flags"] - v["flags_near_heavy_rain"]),
+                    "False · old EFI rule": int(o["flags"] - o["flags_near_heavy_rain"]),
+                    "District-days warned": int(d["district_days_warned"]), "Came true": int(d["hits"]),
                     "District-days missed": int(d["misses"])})
     df = pd.DataFrame(out)
-    tests = df[[e != "monsoon_2025_aug" for e, _ in stamps]]
-    totals = [{"Replay": name, **part.drop(columns="Replay").sum().to_dict()}
-              for name, part in (("Tests only (not August)", tests), ("All", df)) if len(part)]
-    return pd.concat([df, pd.DataFrame(totals)], ignore_index=True)
+    return pd.concat([df, pd.DataFrame([{"Replay": "All 2025", **df.drop(columns="Replay").sum().to_dict()}])], ignore_index=True)
+
+
 with tab_verify:
     from vayu.replay import verify
 
-    if hindcast_path.exists():
-        st.markdown("**The largest test: monsoons 2021–24, forecast day 1.** 488 runs, 194 heavy-rain taluka-days. Each year "
-                    "is scored using only the other three; cut-offs are the August 2025 ones, unchanged.")
-        h = pd.read_csv(hindcast_path)
-        h = pd.concat([h, h.groupby("rule", as_index=False)[["heavy", "caught", "warnings", "false"]].sum().assign(year="All")])
-        h["year"] = h["year"].astype(str)
-        wide = h.pivot(index="year", columns="rule", values=["caught", "false"])
-        rules = {"EFI": "EFI", "plain mean rain": "plain mean rain", "corrected mm": "corrected mm"}
-        st.dataframe(pd.DataFrame({"Year": wide.index, "Heavy-rain taluka-days": h[h["rule"] == "EFI"].set_index("year")["heavy"]
-                                   .reindex(wide.index).to_numpy(),
-                                   **{f"Caught · {n}": wide[("caught", r)].to_numpy() for r, n in rules.items()},
-                                   **{f"False · {n}": wide[("false", r)].to_numpy() for r, n in rules.items()}}),
-                     hide_index=True, use_container_width=True)
-        st.warning("**GEFS's plain mean rain did better than the EFI.** It ranks heavy-rain days better (score 0.79 against 0.72, "
-                   "where 0.5 is chance; the gap is well outside the noise). Cut to give as many warnings as the EFI, it "
-                   "caught 116 of 194 against 77, with 142 false warnings against 190. Why: most of Nanded's heavy rain falls "
-                   "in July, when heavy rain is normal for GEFS, so the EFI marks it down. The colours on this dashboard "
-                   "still come from the EFI. Details: docs/hindcast_2021_24.md.")
+    rule_csv, efi_csv = hindcast_dir / "rain_rule_2021_24.csv", hindcast_dir / "hindcast_2021_24.csv"
+    if rule_csv.exists() and efi_csv.exists():
+        st.markdown("**The largest test: monsoons 2021–24, forecast day 1.** 488 runs, 194 heavy-rain taluka-days. Each year is "
+                    "scored with what the other three years taught.")
+        k = pd.read_csv(rule_csv)
+        old = pd.read_csv(efi_csv).query("rule == 'EFI'")[["heavy", "caught", "warnings", "false"]].sum()
+        new = k.iloc[0]
+        cmp = pd.DataFrame([{"Rule": n, "Heavy-rain taluka-days": int(x["heavy"]), "Caught": int(x["caught"]),
+                             "Warnings": int(x["warnings"]), "False": int(x["false"]),
+                             "Share false": f"{x['false'] / x['warnings']:.0%}"}
+                            for n, x in (("Forecast rain (sets the colours)", new), ("EFI (the old rule)", old))])
+        st.dataframe(cmp, hide_index=True, use_container_width=True)
+        st.success(f"**Why the colours now follow forecast rain:** it caught {int(new['caught'])} of {int(new['heavy'])} heavy-rain "
+                   f"taluka-days against {int(old['caught'])} for the EFI, with the same number of false warnings "
+                   f"({int(new['false'])} and {int(old['false'])}). Most of Nanded's heavy rain falls in July, when heavy rain is "
+                   "normal for GEFS, so the EFI marks it down. Still, most warnings are false: a forecaster must check each one.")
+        with st.expander("How often each colour came true, by forecast day (2021–24)"):
+            pct = lambda v: "–" if pd.isna(v) else f"{v:.0%}"  # noqa: E731
+            st.dataframe(pd.DataFrame({
+                "Forecast day": k["lead_day"], "Caught of 194": k["caught"], "Warnings": k["warnings"], "False": k["false"],
+                "Yellow followed by heavy rain": k["yellow_came_true"].map(pct),
+                "Orange followed by heavy rain": k["orange_came_true"].map(pct),
+                "Orange followed by very heavy rain": k["orange_very_heavy"].map(pct)}), hide_index=True, use_container_width=True)
+            st.caption("Orange means the heaviest forecasts, which come true more often. It does not mean very heavy rain "
+                       "(≥ 115.6 mm) is likely: GEFS cannot tell the two apart. Details: docs/rain_colour_rule.md.")
 
     if imd is not None:
-        st.markdown("**All 2025 replays, forecast day 1.** August chose the colour rules, September was used to compare "
-                    "rules, and June–July is the only fully untouched test.")
-        st.dataframe(season_table(tuple((e, _stamp(replay_dirs[e] / "talukas.csv")
-                                         + _stamp(replay_dirs[e] / "corrected_mm.csv")) for e in available), imd),
+        st.markdown("**All 2025 replays, forecast day 1.** The rain cut-offs come from 2021–24 and were fixed before this was run.")
+        st.dataframe(season_table(tuple((e, _stamp(replay_dirs[e] / "talukas.csv")) for e in available), imd),
                      hide_index=True, use_container_width=True)
-        st.caption("**Corrected mm** is the fair rival: GEFS rain adjusted for being too dry (46 mm in GEFS stands for "
-                   "64.5 mm, learned from IMD's 2021–24 rain) and set to warn about as often as the EFI in August. On the "
-                   "two tests both rules caught 4 of 11; the EFI gave fewer false warnings (14 against 44), but nearly all "
-                   "of the difference is one wet spell, 22–26 July. Without cut-offs, the EFI is not shown to rank days "
-                   "better than the corrected rule, and GEFS's plain mean rain ranks them as well as the EFI. The fixed "
-                   "64.5 mm rule is a weak rival: too high for a model this dry. Details: docs/corrected_mm_rule.md.")
+        st.warning("**On 2025 the switch did not help one day ahead:** forecast rain caught 19 of 41 against 23 for the old EFI rule, "
+                   "with about as many false warnings (42 and 44). The EFI's cut-offs were chosen on August 2025, which "
+                   "flatters it, and 2021–24 has almost five times as many cases, so forecast rain stays the rule. Two and "
+                   "three days ahead it caught more than the EFI (19 against 13, 12 against 8), with many more false warnings "
+                   "(103 against 43, 86 against 22).")
         st.markdown(f"### {EVENTS[event][0]}")
         st.markdown("**Heavy-rain taluka-days** (IMD taluka mean ≥ 64.5 mm) in the replay window, and how many "
                     "the proposals caught. A flag counts as a hit if IMD shows heavy rain in that taluka within ±1 day.")
-        v_efi = verify(replay, imd, flag="colour")
-        v_abs = verify(replay, imd, flag="absolute")
+        v_new, v_efi, v_abs = (verify(replay, imd, flag=f) for f in ("colour", "colour_efi", "absolute"))
         comp = pd.DataFrame({
-            "Forecast day": v_efi["lead_day"],
-            "Heavy-rain taluka-days": v_efi["heavy_taluka_days"],
-            "Caught · fixed mm threshold": v_abs["detected"],
-            "Caught · EFI proposals": v_efi["detected"],
-            "POD (EFI)": v_efi["POD"].round(2),
-            "Flags raised (EFI)": v_efi["flags"],
-            "False-alarm ratio (EFI)": v_efi["FAR"].round(2).astype(object).where(v_efi["FAR"].notna(), "–"),
+            "Forecast day": v_new["lead_day"],
+            "Heavy-rain taluka-days": v_new["heavy_taluka_days"],
+            "Caught": v_new["detected"],
+            "Warnings": v_new["flags"],
+            "False": v_new["flags"] - v_new["flags_near_heavy_rain"],
+            "Caught · old EFI rule": v_efi["detected"],
+            "False · old EFI rule": v_efi["flags"] - v_efi["flags_near_heavy_rain"],
+            "Caught · IMD's 64.5 mm unadjusted": v_abs["detected"],
         })
         st.dataframe(comp, hide_index=True, use_container_width=True)
 
@@ -443,18 +438,10 @@ with tab_verify:
             "POD": vd["POD"].round(2),
             "FAR": vd["FAR"].round(2).astype(object).where(vd["FAR"].notna(), "–"),
         }), hide_index=True, use_container_width=True)
-        st.caption("In 2025 taluka-level false alarms were mostly about *where*, not *whether*: at 25 km the forecast "
-                   "sees a district-wide signal but cannot place the patchy downpours. That did not hold in 2021–24, "
-                   "when only 13 of 36 day-1 district warnings came true. When most talukas "
-                   "are flagged, the district summary says 'heavy rain likely at a few places' instead of "
-                   "implying every taluka will get it. Rules tried and rejected: see docs/false_alarms.md.")
-        d1, a1 = v_efi.iloc[0], v_abs.iloc[0]
-        verdict = st.success if d1.detected * 2 >= d1.heavy_taluka_days else st.warning
-        verdict(f"Day 1: the fixed IMD threshold rule (≥ half the members ≥ 64.5 mm) caught {int(a1.detected)} of "
-                   f"{int(d1.heavy_taluka_days)} heavy-rain taluka-days. Comparing each forecast with GEFS's own "
-                   f"climate caught {int(d1.detected)} of {int(d1.heavy_taluka_days)}.")
-        if event in TEST_NOTE:
-            st.info(TEST_NOTE[event])
+        st.caption("At 25 km the forecast often sees a district-wide signal but cannot place the patchy downpours. In 2021–24 about "
+                   "half of the day-1 district warnings came true (20 of 37) and 64 event days were missed. When most talukas "
+                   "are flagged, the district summary says 'heavy rain possible at a few places' instead of implying every "
+                   "taluka will get it.")
         st.warning(LIMITS[event])
 
 # ---------------- how it works ----------------
@@ -463,15 +450,15 @@ with tab_how:
 **1 · Ensemble forecast.** NOAA GEFS, 31 members, 0.25°, 10 days (NCMRWF NEPS-G for September replays).
 Each run is turned into daily rain per member.
 
-**2 · Compare with the model's own past.** For each grid cell and forecast day, the forecast is compared with
-3,844 past GEFS forecasts for the same lead day and season (±15 days, 2021–2024; 2025 held out). The
-**Extreme Forecast Index** (EFI, ECMWF's method) says how unusual the forecast is for *this* model, which
-works even when the model is too dry in absolute millimetres. On 2021–24, though, GEFS's plain mean rain picked out
-heavy-rain days better than the EFI (see Verification).
+**2 · Forecast rain sets the colour.** GEFS forecasts too little rain at 25 km, so IMD's 64.5 mm would almost never be reached. The
+2021–24 monsoons show which *forecast* amounts were followed by real heavy rain: from 32 mm one day ahead, 25 mm two days ahead and
+23 mm three days ahead. Those are the yellow cut-offs; orange marks the heaviest forecasts (44, 33 and 29 mm).
 
-**3 · Taluka proposals.** Cells are aggregated to Nanded's 16 talukas (OpenStreetMap boundaries). Each taluka
-gets a proposed IMD colour from the IMD rain thresholds (share of members) or the EFI, whichever is higher,
-with a plain reason in English and Marathi.
+**3 · How unusual is it?** The **Extreme Forecast Index** (EFI, ECMWF's method) compares each forecast with 3,844 past GEFS
+forecasts for the same lead day and season (±15 days, 2021–2024; 2025 held out). It used to set the colours. On 2021–24, plain
+forecast rain did better, so the EFI is now context: it tells the forecaster whether this much rain is unusual for the season.
+Each of Nanded's 16 talukas (OpenStreetMap boundaries) gets a proposed colour with a plain reason in English and Marathi, including how
+often proposals like it came true.
 
 **4 · Forecaster decides.** Nothing goes out automatically. The forecaster approves or rejects each proposal;
 approved ones are exported as CAP 1.2 alerts (the format used by India's Sachet / NDMA common alerting

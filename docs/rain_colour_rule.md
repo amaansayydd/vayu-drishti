@@ -51,6 +51,32 @@ forecasts, more likely to come true", not "very heavy rain".
 The rule above is committed before it is run on any 2025 replay. To report, whatever it shows: day-1 caught, warnings and false for
 August, September and June–July 2025, beside the EFI rule; the same at district level; days 2–3.
 
-This is not a blind test. Already known from 2025: plain mean rain ranks days about as well as the EFI (AUC 0.82 against 0.81), and a
+**Method committed in `ba95513`; result below.** This is not a blind test. Already known from 2025: plain mean rain ranks days about as well as the EFI (AUC 0.82 against 0.81), and a
 28 mm cut-off gives about as many August warnings as the EFI. The 2025 season is also small (41 heavy-rain taluka-days against 194), so
 it can expose a fault but cannot overturn 2021–24. The cut-offs will not be changed because of it.
+
+## Result on 2025
+
+**One day ahead, the new rule did no better than the old one on 2025.** It caught 4 fewer, with 2 fewer false warnings.
+
+| Day 1 | Heavy-rain taluka-days | Forecast rain: caught / warnings / false | EFI: caught / warnings / false |
+|---|---|---|---|
+| August | 30 | 16 / 32 / 16 | 19 / 57 / 30 |
+| September | 4 | 3 / 11 / 8 | 3 / 16 / 13 |
+| June–July | 7 | **0 / 18 / 18** | 1 / 2 / 1 |
+| All 2025 | 41 | 19 / 61 / 42 | 23 / 75 / 44 |
+| **2021–24, each year held out** | 194 | **118 / 307 / 190** | 77 / 255 / 190 |
+
+- **Days 2 and 3, all 2025:** forecast rain caught 19 and 12 (103 and 86 false); the EFI 13 and 8 (43 and 22 false). More caught, at
+  the price of many more false warnings.
+- **District, day 1, 2025:** 7 of 8 warnings came true, 17 event days missed (EFI: 8 of 8, 16 missed). On 2021–24: 20 of 37 came true,
+  64 missed (EFI: 13 of 36, 71 missed; the rain cut-offs were learned on those same years).
+- **June–July** is the weak spot. 14 of the 18 false warnings were on 25 July; the heavy rain has IMD's date 27 July, just outside ±1 day.
+  Two days ahead the rule caught 4 of 7, with 30 false.
+- **August** flatters the EFI, whose cut-offs were chosen on that month.
+
+**Decision:** keep forecast rain. 2021–24 has almost five times as many cases and each year was held out. But the gain is not proven on every
+season, and about 6 in 10 day-1 warnings are false. A forecaster has to check each one.
+
+**Checks:** replaying all seven periods gave the old EFI colours back exactly (`colour_efi`), with the same EFI and rain values; `vayu hindcast`
+and `vayu corrected-mm` print the same results as before; the cut-offs were found again by a separate script.

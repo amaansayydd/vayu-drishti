@@ -93,3 +93,8 @@ On four more monsoons ([hindcast_2021_24.md](hindcast_2021_24.md)) two statement
 - **"District false alarms are rare" was a 2025 result.** In 2021–24 only 13 of 36 day-1 district warnings came true, and 71 event
   days were missed. So false alarms are also about *whether*, not only *where*.
 - **The EFI is not the best trigger.** GEFS's plain mean rain ranks heavy-rain days better.
+
+## Update, 31 Dec 2026: forecast rain sets the colours
+
+See [rain_colour_rule.md](rain_colour_rule.md). On 2021–24, day 1, false warnings fell from 75 % to 62 % while catching 118 instead of 77 of 194.
+On 2025 there was no gain. The district summary now says "possible", not "likely".

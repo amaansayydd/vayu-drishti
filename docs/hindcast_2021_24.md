@@ -79,5 +79,5 @@ not tested here. One district, one model at 25 km. The EFI climate has three yea
 
 ## What it means for the tool
 
-Warnings should be triggered by the forecast rain amount, with the EFI shown beside it as "how unusual is this". The colour rules have
-**not** been changed yet.
+Warnings should be triggered by the forecast rain amount, with the EFI shown beside it as "how unusual is this". Done on 31 Dec 2026:
+[rain_colour_rule.md](rain_colour_rule.md).

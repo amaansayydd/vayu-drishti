@@ -1,10 +1,10 @@
 """Copy the few files the dashboard needs into dashboard/demo_data/, so it can run where data/ does not exist
-(Streamlit Community Cloud). Run after `vayu replay` for each event in EVENTS `vayu corrected-mm` and `vayu hindcast`:
+(Streamlit Community Cloud). Run after `vayu replay` for each event in EVENTS, `vayu hindcast` and `vayu rain-rule`:
 
     uv run python dashboard/build_demo_data.py
 
 What goes in, and under which licence:
-  replay/   EFI over Nanded per run + taluka proposals, derived from NOAA GEFS via dynamical.org (CC BY 4.0)
+  replay/   mean rain and EFI over Nanded per run + taluka proposals, derived from NOAA GEFS via dynamical.org (CC BY 4.0)
   obs/      IMD real-time (provisional) gridded rain, cropped to Nanded and 1 Jun – 10 Oct, plus taluka means
   boundaries/  Nanded taluka polygons from OpenStreetMap (ODbL)
 """
@@ -40,16 +40,13 @@ def main() -> None:
             print(f"skipped {event}: no replay on disk")
             continue
         (OUT / "replay" / event).mkdir()
-        for name in ("talukas.csv", "corrected_mm.csv"):     # the second comes from `vayu corrected-mm`
-            if (src / name).exists():
-                shutil.copy2(src / name, OUT / "replay" / event / name)
-        for f in sorted(src.glob("*.nc")):          # the dashboard only draws the EFI over Nanded
+        shutil.copy2(src / "talukas.csv", OUT / "replay" / event / "talukas.csv")
+        for f in sorted(src.glob("*.nc")):          # the dashboard draws only these two over Nanded
             with xr.open_dataset(f) as ds:
-                ds[["efi"]].sel(**box).to_netcdf(OUT / "replay" / event / f.name)
+                ds[["ens_mean", "efi"]].sel(**box).to_netcdf(OUT / "replay" / event / f.name)
 
-    hindcast = data_path(cfg, "outputs") / "hindcast" / "hindcast_2021_24.csv"      # counts only, from `vayu hindcast`
-    if hindcast.exists():
-        shutil.copy2(hindcast, OUT / hindcast.name)
+    for name in ("hindcast_2021_24.csv", "rain_rule_2021_24.csv"):      # scores only, from `vayu hindcast` and `vayu rain-rule`
+        shutil.copy2(data_path(cfg, "outputs") / "hindcast" / name, OUT / name)
 
     obs = data_path(cfg, "obs")
     shutil.copy2(sorted(obs.glob("imd_rain_talukas_*.csv"))[-1], OUT / "obs" / "imd_rain_talukas.csv")
