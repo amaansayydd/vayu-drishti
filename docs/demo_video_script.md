@@ -75,8 +75,9 @@ plainly what is not done yet.
 ### 6 · Verification (3:30–4:05), tab "Verification vs IMD"
 > "We score every proposal against IMD's observed rainfall. We first built this on the Extreme Forecast Index. Then we tested it on
 > four more monsoons, 194 heavy-rain cases, and found that plain forecast rain did better: 118 caught against 77, with the
-> same number of false warnings. So we switched. On 2025 the two were about equal: 19 against 23 of 41. About 6 in 10
-> warnings are still false, which is why a forecaster reviews each one."
+> same number of false warnings. So we switched. Then we fixed our method in public and tested it on 2026. Both rules caught all
+> 14 heavy-rain cases, but ours gave more false warnings, so we lowered the success rates we quote and are testing again.
+> About 6 in 10 warnings are still false, which is why a forecaster reviews each one."
 - Optional, terminal: run `uv run vayu replay --event monsoon_2025_aug`.
 > "A whole month of forecasts, for 10 days ahead and 16 talukas, re-runs in well under a minute on a student laptop.
 > No GPU, only free and open data."
@@ -106,7 +107,9 @@ plainly what is not done yet.
 | 28 Aug run, day 1 | Mukhed orange (45 mm), Degloor and Kandhar yellow. IMD 29 Aug: 14 talukas had heavy rain, Loha 201 mm (stayed green, forecast 30 mm) |
 | **Largest test: 2021–24, day 1**, each year held out | **118 of 194** caught, 307 warnings, 190 false (62 %). Old EFI rule: 77 caught, 255 warnings, 190 false |
 | All 2025, day 1 | **19 of 41** caught, 42 of 61 warnings false (Aug 16/30, Sep 3/4, Jun–Jul **0/7**). Old EFI rule: 23 of 41, 44 false |
-| How often it comes true, day 1 (2021–24) | Yellow about 1 in 3, orange about 1 in 2; very heavy rain after orange only about 1 in 7 |
+| **2026, day 1** (method fixed first) | **14 of 14** caught, 38 of 53 false. Old EFI rule: 14 of 14, 21 of 36 false. One wet spell in a drought year |
+| All six seasons, day 1 | 151 of 249 caught, 270 of 421 false. Day 2: 144 of 249, 315 of 474 false |
+| How often it comes true, day 1 (2021–26) | Yellow about 3 in 10, orange about 1 in 2; very heavy rain after orange only about 1 in 7 |
 | District warnings, day 1 | 2021–24: 20 of 37 came true. 2025: 7 of 8 |
 | Runtime | September ≈ 20 s, June–July (67 runs) ≈ 40 s on a laptop, four cores |
 
@@ -114,6 +117,9 @@ plainly what is not done yet.
 
 - That it is operational, or that IMD uses it. It is a prototype in shadow mode.
 - "118 of 194" without the false warnings (190), or without 2025 (19 of 41, no better than the old rule, and 0 of 7 in June–July).
+- That 41 % of day-2 warnings come true. That was 2021–24 only; over six seasons it is 34 %, and 23 % in 2025–26.
+- "We caught every event in 2026" without the 38 false warnings, or without saying it was one wet spell and the old rule did better.
+- That forecast rain is proven better than the EFI. The 2026 test reopened that question.
 - That the tool proposes red, or that orange means very heavy rain is likely. Neither is true.
 - That the EFI sets the warnings. It did until 31 Dec 2026; now it only shows how unusual the forecast is.
 - That the NCMRWF replay is done. It is not run yet; every result here is from NOAA GEFS.

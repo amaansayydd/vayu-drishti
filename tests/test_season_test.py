@@ -41,7 +41,7 @@ def test_season_scores_both_rules_and_checks_the_quoted_shares():
     assert t.loc["EFI (old rule)", ["caught", "warnings", "false"]].tolist() == [0, 1, 1]
     c = r["colours"].set_index("colour")
     assert c.loc["orange", "heavy_followed"] == 1 and c.loc["orange", "very_heavy_followed"] == 1 and c.loc["yellow", "heavy_followed"] == 0
-    assert c.loc["yellow", "quoted_2021_24"] == 0.34 and r["left_out"] == 0
+    assert c.loc["yellow", "quoted"] == CFG["colour_rules"]["rain_mean"]["yellow"]["came_true"][0] and r["left_out"] == 0
     share = r["intervals"].set_index("what").loc["share of rain warnings that came true"]
     assert share["value"] == 0.5 and share["low"] <= 0.5 <= share["high"]
 

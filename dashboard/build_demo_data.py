@@ -1,5 +1,5 @@
 """Copy the few files the dashboard needs into dashboard/demo_data/, so it can run where data/ does not exist
-(Streamlit Community Cloud). Run after `vayu replay` for each event in EVENTS, `vayu hindcast` and `vayu rain-rule`:
+(Streamlit Community Cloud). Run after `vayu replay` for each event in EVENTS, `vayu hindcast`, `vayu rain-rule` and `vayu track-record`:
 
     uv run python dashboard/build_demo_data.py
 
@@ -46,7 +46,7 @@ def main() -> None:
             with xr.open_dataset(f) as ds:
                 ds[["ens_mean", "efi"]].sel(**box).to_netcdf(OUT / "replay" / event / f.name)
 
-    for name in ("hindcast_2021_24.csv", "rain_rule_2021_24.csv"):      # scores only, from `vayu hindcast` and `vayu rain-rule`
+    for name in ("hindcast_2021_24.csv", "rain_rule_2021_24.csv", "track_record_2021_26.csv"):      # scores only
         shutil.copy2(data_path(cfg, "outputs") / "hindcast" / name, OUT / name)
 
     obs = data_path(cfg, "obs")

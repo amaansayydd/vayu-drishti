@@ -47,7 +47,7 @@ class Proposal:
     threshold_text: str | None = None   # e.g. "≥115.6 mm in 24 h"
     rain_mm: float | None = None        # forecast rain amount, when that set the colour (then category is "heavy")
     cutoff_mm: float | None = None      # the amount that sets this colour
-    came_true: float | None = None      # share of such proposals followed by heavy rain in 2021-24; None = no track record
+    came_true: float | None = None      # share of such proposals followed by heavy rain in 2021-26; None = no track record
 
 
 UNUSUAL_EFI = 0.5     # ECMWF's usual reading: from about 0.5 the forecast is unusual for the season
@@ -62,7 +62,7 @@ def _rain_reason(p: Proposal, colour: str, lang: str) -> str:
              f"सरासरी अंदाज {p.rain_mm:.0f} मिमी पाऊस. {p.members_total} पैकी {p.members_hit} अंदाज किमान "
              f"{p.cutoff_mm:.0f} मिमी दाखवतात. हे मॉडेल पाऊस कमी दाखवते.")
         if tenths is not None:
-            s += f" 2021–24 मध्ये अशा 10 पैकी सुमारे {tenths} प्रस्तावांनंतर मुसळधार पाऊस झाला."
+            s += f" 2021–26 मध्ये अशा 10 पैकी सुमारे {tenths} प्रस्तावांनंतर मुसळधार पाऊस झाला."
         else:
             s += " ही मर्यादा जून–सप्टेंबरच्या पावसावरून ठरवली आहे; या काळासाठी तपासलेली नाही."
         if p.efi is not None:
@@ -71,7 +71,7 @@ def _rain_reason(p: Proposal, colour: str, lang: str) -> str:
     s = (f"{colour} proposed for {p.unit}: the average forecast is {p.rain_mm:.0f} mm on {p.valid_date} (forecast day "
          f"{p.lead_day}); {p.members_hit} of {p.members_total} forecasts give at least {p.cutoff_mm:.0f} mm. This model "
          f"forecasts too little rain")
-    s += f": in 2021–24, heavy rain followed about {tenths} in 10 proposals like this." if tenths is not None else (
+    s += f": in 2021–26, heavy rain followed about {tenths} in 10 proposals like this." if tenths is not None else (
         ". The cut-off was learned on June–September rain and is untested at this time of year.")
     if p.efi is not None:
         s += f" {'Unusual' if unusual else 'Not unusual'} for this time of year (EFI {p.efi:.2f})."

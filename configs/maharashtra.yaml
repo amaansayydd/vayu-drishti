@@ -127,12 +127,15 @@ colour_rules:
   # GEFS is too dry at 25 km, so the cut-offs sit well below 64.5 mm. Learned on June-September 2021-24 with
   # `vayu rain-rule`; they fit GEFS only. One value per forecast day; yellow's last value also covers later days,
   # orange stops at its last day. No red: no taluka averaged ≥ 204.5 mm in 2021-24, so there is nothing to set it from.
-  # came_true = share of such proposals followed by heavy rain (≥ 64.5 mm, ±1 day), each year held out, by forecast day.
+  # came_true = share of such proposals followed by heavy rain (≥ 64.5 mm, ±1 day), by forecast day, over June-September
+  # 2021-26 (`vayu track-record`; no season scored with cut-offs learned on it). Corrected on 31 Dec 2026 because the
+  # day-1 rate from 2021-24 alone did not hold in 2026 (docs/test_2026.md). The cut-offs themselves are unchanged.
+  # OPEN: in 2026 the old EFI rule scored better on days 1 and 2, so the choice of rule is to be decided again.
   rain_mean:
     model: gefs
     learned_months: [6, 7, 8, 9]     # month the run starts; other months get colours but no success rate
-    yellow: {min_mm: [32, 25, 23], later_days: true, came_true: [0.34, 0.30, 0.29, 0.25, 0.27, 0.17, 0.23, 0.18, 0.17, 0.14]}
-    orange: {min_mm: [44, 33, 29], later_days: false, came_true: [0.47, 0.58, 0.42]}
+    yellow: {min_mm: [32, 25, 23], later_days: true, came_true: [0.31, 0.25, 0.25, 0.24, 0.27, 0.19, 0.22, 0.15, 0.17, 0.17]}
+    orange: {min_mm: [44, 33, 29], later_days: false, came_true: [0.47, 0.51, 0.40]}
   # OLD RULE, rain far above the model's OWN climate (EFI). It set the colours until 31 Dec 2026; plain rain did better on
   # 2021-24 (docs/hindcast_2021_24.md). Now shown beside the colour (`colour_efi`) and used only for models without
   # rain_mean cut-offs (NCMRWF).

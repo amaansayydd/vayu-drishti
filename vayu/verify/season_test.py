@@ -67,7 +67,7 @@ def score_season(cfg: dict[str, Any], replay: pd.DataFrame, imd: pd.DataFrame) -
             x = g[g["colour"] == colour]
             q = quoted[colour]["came_true"]
             colours.append({"lead_day": lead, "colour": colour, "proposals": len(x), "heavy_followed": x["near"].mean(),
-                            "very_heavy_followed": x["near_very"].mean(), "quoted_2021_24": q[lead - 1] if lead <= len(q) else np.nan})
+                            "very_heavy_followed": x["near_very"].mean(), "quoted": q[lead - 1] if lead <= len(q) else np.nan})
         if lead > 3:
             continue
         g = g.reset_index(drop=True)

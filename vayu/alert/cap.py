@@ -68,7 +68,7 @@ def build_alert(
     prob = proposal.came_true if by_rain else proposal.members_hit / proposal.members_total
     extra = [("FORECAST_MEAN_RAIN_MM", f"{proposal.rain_mm:.0f}")] if by_rain else []
     if prob is not None:
-        extra.append(("CAME_TRUE_SHARE_2021_2024" if by_rain else "MEMBER_PROBABILITY", f"{prob:.2f}"))
+        extra.append(("CAME_TRUE_SHARE_2021_2026" if by_rain else "MEMBER_PROBABILITY", f"{prob:.2f}"))
     for lang in languages:
         short = lang.split("-")[0]
         info = ET.SubElement(alert, q("info"))

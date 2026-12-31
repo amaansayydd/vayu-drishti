@@ -1,5 +1,8 @@
 # The colour rule now runs on forecast rain (31 Dec 2026)
 
+> **Update after the 2026 test:** in 2026 the EFI rule did better than forecast rain one and two days ahead, so the choice of rule is open
+> again. The cut-offs below still set the colours. The success rates were lowered to the 2021–26 figures. See [test_2026.md](test_2026.md).
+
 On 2021–24, GEFS's plain mean rain picked out heavy-rain days better than the EFI ([hindcast_2021_24.md](hindcast_2021_24.md)).
 So the forecast **amount** now sets the colour, and the EFI is shown beside it as "how unusual is this for the season".
 

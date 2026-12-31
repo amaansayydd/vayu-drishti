@@ -385,6 +385,7 @@ Each run is turned into daily rain per member.
 **3 · How unusual is it?** The **Extreme Forecast Index** (EFI, ECMWF's method) compares each forecast with 3,844 past GEFS
 forecasts for the same lead day and season (±15 days, 2021–2024; 2025 held out). It used to set the colours. On 2021–24, plain
 forecast rain did better, so the EFI is now context: it tells the forecaster whether this much rain is unusual for the season.
+In 2026 the EFI rule did better, so which of the two should set the colours is being decided again.
 Each of Nanded's 16 talukas (OpenStreetMap boundaries) gets a proposed colour with a plain reason in English and Marathi, including how
 often proposals like it came true.
 
@@ -480,9 +481,32 @@ with tab_verify:
     from vayu.replay import verify
 
     rule_csv, efi_csv = hindcast_dir / "rain_rule_2021_24.csv", hindcast_dir / "hindcast_2021_24.csv"
+    record_csv = hindcast_dir / "track_record_2021_26.csv"
+    if record_csv.exists():
+        rec = pd.read_csv(record_csv)
+        rec["Season"], rec["d"] = rec["season"], rec["lead_day"]
+        both = rec[rec["d"] <= 2].groupby(["d", "rule", "Season"])[["heavy", "caught", "warnings", "false"]].sum()
+        st.markdown("**All six monsoons, both rules.** \"Heavy\" counts taluka-days where IMD shows 64.5 mm or more. 2026 was "
+                    "the fairest test: the method was published before any 2026 data was downloaded.")
+        for d in (1, 2):
+            one = both.loc[d]
+            rows = []
+            for s in [*rec["Season"].unique(), "All six"]:
+                r = one.xs(s, level="Season") if s != "All six" else one.groupby("rule").sum()
+                a, b = r.loc["forecast rain"], r.loc["EFI (old rule)"]
+                rows.append({"Season": s, "Heavy": int(a["heavy"]), "Caught · forecast rain": int(a["caught"]),
+                             "Caught · EFI": int(b["caught"]), "False · forecast rain": f"{int(a['false'])} of {int(a['warnings'])}",
+                             "False · EFI": f"{int(b['false'])} of {int(b['warnings'])}"})
+            st.markdown(f"Forecast day {d}" + (" (the first full day a live warning can cover)" if d == 2 else ""))
+            st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
+        st.warning("**The choice of rule is open again.** In 2026 the old EFI rule did better one and two days ahead: one day ahead both "
+                   "caught all 14 heavy-rain taluka-days, but forecast rain gave 38 false warnings against 21. All 14 came from "
+                   "one wet spell (29–31 July) in a drought year, so this does not settle it either way. Forecast rain keeps "
+                   "setting the colours until both rules are tested again on more seasons, before June 2027. The success rates "
+                   "quoted with each proposal were lowered to the six-season figures.")
     if rule_csv.exists() and efi_csv.exists():
-        st.markdown("**The largest test: monsoons 2021–24, forecast day 1.** 488 runs, 194 heavy-rain taluka-days. Each year is "
-                    "scored with what the other three years taught.")
+        st.markdown("**The seasons the cut-offs were learned on: monsoons 2021–24, forecast day 1.** 488 runs, 194 heavy-rain "
+                    "taluka-days. Each year is scored with what the other three years taught.")
         k = pd.read_csv(rule_csv)
         old = pd.read_csv(efi_csv).query("rule == 'EFI'")[["heavy", "caught", "warnings", "false"]].sum()
         new = k.iloc[0]
@@ -491,7 +515,7 @@ with tab_verify:
                              "Share false": f"{x['false'] / x['warnings']:.0%}"}
                             for n, x in (("Forecast rain (sets the colours)", new), ("EFI (the old rule)", old))])
         st.dataframe(cmp, hide_index=True, use_container_width=True)
-        st.success(f"**Why the colours now follow forecast rain:** it caught {int(new['caught'])} of {int(new['heavy'])} heavy-rain "
+        st.info(f"**Why the colours were switched to forecast rain:** it caught {int(new['caught'])} of {int(new['heavy'])} heavy-rain "
                    f"taluka-days against {int(old['caught'])} for the EFI, with the same number of false warnings "
                    f"({int(new['false'])} and {int(old['false'])}). Most of Nanded's heavy rain falls in July, when heavy rain is "
                    "normal for GEFS, so the EFI marks it down. Still, most warnings are false: a forecaster must check each one.")
@@ -511,7 +535,7 @@ with tab_verify:
                      hide_index=True, use_container_width=True)
         st.warning("**On 2025 the switch did not help one day ahead:** forecast rain caught 19 of 41 against 23 for the old EFI rule, "
                    "with about as many false warnings (42 and 44). The EFI's cut-offs were chosen on August 2025, which "
-                   "flatters it, and 2021–24 has almost five times as many cases, so forecast rain stays the rule. Two and "
+                   "flatters it. Two and "
                    "three days ahead it caught more than the EFI (19 against 13, 12 against 8), with many more false warnings "
                    "(103 against 43, 86 against 22).")
         st.markdown(f"### {EVENTS[event][0]}")

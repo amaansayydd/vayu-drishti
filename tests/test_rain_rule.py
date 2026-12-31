@@ -71,7 +71,7 @@ def test_reason_and_cap_quote_the_success_rate_not_member_agreement():
     root = ET.fromstring(xml)
     assert root.find(".//c:certainty", ns).text == "Possible"         # not "Likely", though 30 of 31 members agree
     names = {e.text for e in root.findall(".//c:valueName", ns)}
-    assert "CAME_TRUE_SHARE_2021_2024" in names and "MEMBER_PROBABILITY" not in names
+    assert "CAME_TRUE_SHARE_2021_2026" in names and "MEMBER_PROBABILITY" not in names
 
 
 def test_choosing_cutoffs():

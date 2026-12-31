@@ -15,6 +15,7 @@
   vayu hindcast                                EFI vs millimetre rules on the 2021-2024 monsoons, own year held out
   vayu rain-rule                               choose + test the rain cut-offs behind the colours, own year held out
   vayu season-test --event monsoon_2026_gefs   score a season with the colour rules left as they are
+  vayu track-record                            success rates over all seasons scored so far
   vayu live                                    newest GEFS run: 10-day taluka outlook, saved for later scoring
   vayu demo-cap                                write a sample CAP 1.2 file from SYNTHETIC data
 """
@@ -70,6 +71,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("hindcast")
     sub.add_parser("rain-rule")
     p = sub.add_parser("season-test"); p.add_argument("--event", default="monsoon_2026_gefs")
+    sub.add_parser("track-record")
     sub.add_parser("live")
     p = sub.add_parser("corrected-mm"); p.add_argument("--fit", choices=["climate", "window", "august"], default="climate")
     sub.add_parser("demo-cap")
@@ -264,6 +266,16 @@ def main(argv: list[str] | None = None) -> int:
         for name in ("talukas", "by_month", "district", "colours", "auc", "intervals"):
             print(f"\n{name}"); print(r[name].round(3).to_string(index=False))
             r[name].to_csv(out / f"{name}.csv", index=False)
+
+    elif a.cmd == "track-record":
+        from vayu.verify.track_record import SUMS, build, came_true
+
+        df = build(cfg)
+        out = data_path(cfg, "outputs") / "hindcast" / "track_record_2021_26.csv"
+        df.to_csv(out, index=False)
+        print(df[df["lead_day"] <= 3].to_string(index=False))
+        print("\nAll seasons"); print(df.groupby(["lead_day", "rule"])[SUMS[:4]].sum().head(6).to_string())
+        print("\ncame_true for configs/maharashtra.yaml:", came_true(df)); print(f"wrote {out}")
 
     elif a.cmd == "live":
         from vayu.boundaries import load

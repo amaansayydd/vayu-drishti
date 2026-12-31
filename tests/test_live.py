@@ -55,7 +55,7 @@ def _rows(init, mm):
 def test_monsoon_run_quotes_the_success_rate_and_has_no_efi():
     _, rows = _rows("2027-07-02", 36.0)
     day1 = rows[(rows["lead_day"] == 1) & (rows["unit"] == "Loha")].iloc[0]
-    assert day1["colour"] == "yellow" and day1["came_true"] == 0.34 and day1["valid_date"] == "2027-07-02"
+    assert day1["colour"] == "yellow" and day1["came_true"] == CFG["colour_rules"]["rain_mean"]["yellow"]["came_true"][0] and day1["valid_date"] == "2027-07-02"
     assert "about 3 in 10" in day1["reason_en"] and "EFI" not in day1["reason_en"] + day1["reason_mr"]
     assert rows["efi"].isna().all() and rows["colour_efi"].isna().all()
     assert set(rows.loc[rows["lead_day"] == 2, "colour"]) == {"orange"}       # 36 mm is above day 2's 33 mm
