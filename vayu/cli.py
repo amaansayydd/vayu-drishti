@@ -13,6 +13,7 @@
   vayu replay --event monsoon_2025_aug         EFI/SOT + taluka proposals for every run, checked against IMD
   vayu corrected-mm                            bias-corrected mm rule vs the EFI on every GEFS replay
   vayu hindcast                                EFI vs millimetre rules on the 2021-2024 monsoons, own year held out
+  vayu rain-rule                               choose + test the rain cut-offs behind the colours, own year held out
   vayu demo-cap                                write a sample CAP 1.2 file from SYNTHETIC data
 """
 
@@ -65,6 +66,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("replay"); p.add_argument("--event", required=True); p.add_argument("--jobs", type=int, default=4)
     sub.add_parser("obs-years")
     sub.add_parser("hindcast")
+    sub.add_parser("rain-rule")
     p = sub.add_parser("corrected-mm"); p.add_argument("--fit", choices=["climate", "window", "august"], default="climate")
     sub.add_parser("demo-cap")
 
@@ -220,6 +222,23 @@ def main(argv: list[str] | None = None) -> int:
         print("\nDifferences, day 1, 95 % interval from 5-day blocks:")
         for name, (d, lo, hi) in r["differences"].items():
             print(f"  {name}: {d:+.3f} ({lo:+.3f} to {hi:+.3f})")
+
+    elif a.cmd == "rain-rule":
+        import pandas as pd
+
+        from vayu.boundaries import load
+        from vayu.verify.rain_rule import run
+
+        final = sorted(data_path(cfg, "obs").glob("imd_final_talukas_*.csv"))
+        if not final:
+            print("Run `vayu obs-years` first."); return 1
+        r = run(cfg, data_path(cfg, "zarr") / "gefs", pd.read_csv(final[-1]), load(data_path(cfg, "boundaries")))
+        print("Cut-offs (mm of GEFS mean rain); per year = learned from the other three (yellow, orange):")
+        for lead, f in r["fits"].items():
+            print(f"  day {lead}: {f}")
+        print("\nEach year held out:"); print(r["scores"].round(2).to_string(index=False))
+        out = data_path(cfg, "outputs") / "hindcast"; out.mkdir(parents=True, exist_ok=True)
+        r["scores"].to_csv(out / "rain_rule_2021_24.csv", index=False)      # shown on the dashboard
 
     elif a.cmd == "corrected-mm":
         import pandas as pd

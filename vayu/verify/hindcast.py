@@ -93,7 +93,7 @@ def run(cfg: dict[str, Any], zarr_root: Path, out_root: Path, imd: pd.DataFrame,
         raise ValueError("Forecasts on disk do not match the replays; rerun `vayu replay` for the 2021-24 events")
     m["year"], m["month"] = m["init_date"].str[:4], m["valid_date"].str[5:7]
     m["near"] = near_heavy(m, imd, thr)
-    m["EFI"] = m["colour"] != "green"
+    m["EFI"] = m["colour_efi"] != "green"
     frozen = pd.DataFrame({"EFI": m["EFI"], "plain mean rain": m["ens_mean_mm"] >= h["mean_rain_min_mm"],
                            "corrected mm": m["p_corrected"] >= h["corrected_min_members"] / m["members_total"] - 1e-9})
     d1 = m[m["lead_day"] == 1].reset_index(drop=True)

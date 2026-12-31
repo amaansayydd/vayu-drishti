@@ -175,13 +175,13 @@ def run(cfg: dict[str, Any], zarr_root: Path, out_root: Path, imd: pd.DataFrame,
         data[e] = m.assign(near_heavy=near_heavy(m, imd, thr), block_group=e)
 
     cal1 = data[events[0]].query("lead_day == 1")
-    cutoff = matching_cutoff(cal1["p_heavy_corrected"].to_numpy(), int((cal1["colour"] != "green").sum()),
+    cutoff = matching_cutoff(cal1["p_heavy_corrected"].to_numpy(), int((cal1["colour_efi"] != "green").sum()),
                              int(cal1["members_total"].iloc[0]))
     scores, aucs = [], []
     for e, m in data.items():
         m["warn_corrected_half"] = m["p_heavy_corrected"] >= 0.5
         m["warn_corrected_matched"] = m["p_heavy_corrected"] >= cutoff - 1e-9
-        flags = {"EFI": "colour", "fixed mm": "absolute", "corrected mm, half of members": m["warn_corrected_half"],
+        flags = {"EFI": "colour_efi", "fixed mm": "absolute", "corrected mm, half of members": m["warn_corrected_half"],
                  "corrected mm, matched warnings": m["warn_corrected_matched"]}
         for rule, f in flags.items():
             v = verify(m, imd, thr, flag=f)

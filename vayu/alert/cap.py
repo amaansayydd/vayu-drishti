@@ -19,9 +19,9 @@ ALLOWED_STATUS = {"Test", "Exercise", "Draft"}
 SEVERITY = {"yellow": "Moderate", "orange": "Severe", "red": "Extreme"}
 
 
-def _certainty(prob: float) -> str:
-    # CAP: Likely > ~50 %, Possible <= ~50 %.
-    return "Likely" if prob > 0.5 else "Possible"
+def _certainty(prob: float | None) -> str:
+    # CAP: Likely > ~50 %, Possible <= ~50 % (also when the success rate is not known).
+    return "Likely" if prob is not None and prob > 0.5 else "Possible"
 
 
 def _cap_time(t: dt.datetime) -> str:
@@ -62,7 +62,13 @@ def build_alert(
     if approved_by:
         ET.SubElement(alert, q("note")).text = f"Reviewed and approved by: {approved_by}"
 
-    prob = proposal.members_hit / proposal.members_total
+    # When the rain amount set the colour, the honest probability is how often such proposals came true, not how
+    # many members pass a cut-off that is itself far below heavy rain.
+    by_rain = proposal.rain_mm is not None
+    prob = proposal.came_true if by_rain else proposal.members_hit / proposal.members_total
+    extra = [("FORECAST_MEAN_RAIN_MM", f"{proposal.rain_mm:.0f}")] if by_rain else []
+    if prob is not None:
+        extra.append(("CAME_TRUE_SHARE_2021_2024" if by_rain else "MEMBER_PROBABILITY", f"{prob:.2f}"))
     for lang in languages:
         short = lang.split("-")[0]
         info = ET.SubElement(alert, q("info"))
@@ -75,12 +81,10 @@ def build_alert(
         ET.SubElement(info, q("senderName")).text = "VAYU-DRISHTI prototype (team Vimarsha)"
         ET.SubElement(info, q("headline")).text = f"{proposal.colour.upper()} – {proposal.unit} – {proposal.valid_date}"
         ET.SubElement(info, q("description")).text = reason(proposal, short)
-        param = ET.SubElement(info, q("parameter"))
-        ET.SubElement(param, q("valueName")).text = "IMD_COLOUR"
-        ET.SubElement(param, q("value")).text = proposal.colour
-        param = ET.SubElement(info, q("parameter"))
-        ET.SubElement(param, q("valueName")).text = "MEMBER_PROBABILITY"
-        ET.SubElement(param, q("value")).text = f"{prob:.2f}"
+        for name, value in [("IMD_COLOUR", proposal.colour), *extra]:
+            param = ET.SubElement(info, q("parameter"))
+            ET.SubElement(param, q("valueName")).text = name
+            ET.SubElement(param, q("value")).text = value
         area = ET.SubElement(info, q("area"))
         ET.SubElement(area, q("areaDesc")).text = proposal.unit_mr if (short == "mr" and proposal.unit_mr) else proposal.unit
         if polygon:

@@ -9,7 +9,8 @@ values per grid cell. Rain only for now (Tmax/heatwave is a pre-monsoon hazard, 
 
 Outputs (under data/outputs/replay/<source>/<event>/):
 - <init>.nc          efi, sot, ensemble mean, P(≥ each IMD threshold), climate Q50/Q90/Q99 per lead day
-- talukas.csv        one row per init × lead day × taluka: proposal colour, member probabilities,
+- talukas.csv        one row per init × lead day × taluka: proposal colour, `colour_efi` (what the old EFI rule
+                     would give), member probabilities,
                      EFI (max and mean over the taluka's cells), ensemble-mean rain, English/Marathi reasons
 
 compare_with_imd() joins talukas.csv to the IMD real-time taluka series for verification.
@@ -66,7 +67,7 @@ def climate_for_lead(paths: list[Path], lead_index: int, n_q: int) -> dict[str, 
 
 
 def replay_init(cfg: dict[str, Any], init: dt.date, zarr_dir: Path, climate: dict[str, Any], talukas,
-                n_q: int = 100, max_lead: int | None = None) -> tuple[xr.Dataset, list[dict[str, Any]]]:
+                n_q: int = 100, max_lead: int | None = None, source: str = "gefs") -> tuple[xr.Dataset, list[dict[str, Any]]]:
     fc = xr.open_zarr(zarr_dir / f"{init.isoformat()}.zarr").isel(lead_day=slice(0, max_lead)).load()
     clim_paths, missing = run_climate(zarr_dir, init, climate)
     if not clim_paths:
@@ -85,7 +86,7 @@ def replay_init(cfg: dict[str, Any], init: dt.date, zarr_dir: Path, climate: dic
         rain = rain[~np.all(np.isnan(rain), axis=(1, 2))]
         c = climate_for_lead(clim_paths, li, n_q)
         valid = rain_day(init, int(d)).isoformat()
-        efi_f, props = propose_rain(rain, c["q"], mask, names, names_mr, cfg, valid, int(d))
+        efi_f, props = propose_rain(rain, c["q"], mask, names, names_mr, cfg, valid, int(d), source)
         sot_f = sot(rain, c["q90"], c["q99"])
         ens_mean = np.nanmean(rain, axis=0)
         efi_mean = unit_stat(efi_f, mask, len(names), "mean")
@@ -129,8 +130,8 @@ def _f(x: float) -> float | None:
 
 def _replay_to_file(args: tuple) -> tuple[dt.date, int, list[dict[str, Any]]]:
     """One init date in a worker process: write its fields, return the number of climate runs and the rows."""
-    cfg, init, zarr_dir, climate, talukas, n_q, max_lead, out = args
-    ds, r = replay_init(cfg, init, zarr_dir, climate, talukas, n_q, max_lead)
+    cfg, init, zarr_dir, climate, talukas, n_q, max_lead, out, src = args
+    ds, r = replay_init(cfg, init, zarr_dir, climate, talukas, n_q, max_lead, src)
     ds.to_netcdf(out)
     return init, int(ds.attrs["climate_runs"]), r
 
@@ -147,7 +148,7 @@ def replay_event(cfg: dict[str, Any], event: str, zarr_root: Path, out_root: Pat
     tasks = []
     for init in event_dates(cfg, event):
         if (zarr_dir / f"{init.isoformat()}.zarr").exists():
-            tasks.append((cfg, init, zarr_dir, climate, talukas, n_q, cfg["events"][event].get("max_lead"), out_dir / f"{init.isoformat()}.nc"))
+            tasks.append((cfg, init, zarr_dir, climate, talukas, n_q, cfg["events"][event].get("max_lead"), out_dir / f"{init.isoformat()}.nc", src))
         else:
             log(f"  {init}: no forecast on disk, skipped")
     # Contiguous chunks: neighbouring dates share most of their climate runs, so each worker's cache stays warm.
@@ -155,9 +156,9 @@ def replay_event(cfg: dict[str, Any], event: str, zarr_root: Path, out_root: Pat
         done = pool.map(_replay_to_file, tasks, chunksize=max(1, -(-len(tasks) // jobs)))
         for i, (init, n_runs, r) in enumerate(done, 1):
             rows.extend(r)
-            top = max(r, key=lambda x: x["efi"] if x["efi"] is not None else -9)
-            log(f"  [{i}/{len(tasks)}] {init}: climate {n_runs} runs; highest taluka EFI "
-                f"{top['efi']:.2f} ({top['unit']}, day {top['lead_day']}, valid {top['valid_date']})")
+            top = max(r, key=lambda x: x["ens_mean_mm"] if x["ens_mean_mm"] is not None else -9)
+            log(f"  [{i}/{len(tasks)}] {init}: climate {n_runs} runs; wettest taluka forecast "
+                f"{top['ens_mean_mm']:.0f} mm ({top['unit']}, day {top['lead_day']}, valid {top['valid_date']})")
     df = pd.DataFrame(rows)
     csv = out_dir / "talukas.csv"
     df.to_csv(csv, index=False)
@@ -187,7 +188,7 @@ def verify(replay: pd.DataFrame, imd: pd.DataFrame, threshold_mm: float = 64.5, 
            flag: "str | pd.Series" = "colour") -> pd.DataFrame:
     """POD/FAR per lead day for taluka proposals against IMD heavy rain (taluka area mean ≥ threshold).
 
-    `flag="colour"`: any non-green proposal; `flag="absolute"`: the fixed-threshold rule alone (P(heavy) ≥ 0.5);
+    `flag="colour"`: any non-green proposal; `flag="colour_efi"`: the old EFI rule; `flag="absolute"`: the fixed-threshold rule alone (P(heavy) ≥ 0.5);
     or a boolean Series aligned with `replay` (a candidate warning rule, see vayu.tune).
     Because IMD's date stamp is unverified, a forecast for rain day D counts as a hit if IMD is heavy on
     any date D-tol..D+tol (same taluka), and an observed heavy day is a miss only if no forecast of that
@@ -200,7 +201,7 @@ def verify(replay: pd.DataFrame, imd: pd.DataFrame, threshold_mm: float = 64.5, 
     if isinstance(flag, pd.Series):
         df["f"] = flag.to_numpy(dtype=bool)
     else:
-        df["f"] = (df["colour"] != "green") if flag == "colour" else (df["p_heavy"] >= 0.5)
+        df["f"] = (df[flag] != "green") if flag in ("colour", "colour_efi") else (df["p_heavy"] >= 0.5)
     lo, hi = df["d"].min(), df["d"].max()
     shifts = [pd.Timedelta(days=k) for k in range(-tolerance_days, tolerance_days + 1)]
     rows = []
@@ -218,14 +219,14 @@ def verify(replay: pd.DataFrame, imd: pd.DataFrame, threshold_mm: float = 64.5, 
 
 
 def verify_district(replay: pd.DataFrame, imd: pd.DataFrame, threshold_mm: float = 64.5,
-                    tolerance_days: int = 1) -> pd.DataFrame:
+                    tolerance_days: int = 1, column: str = "colour") -> pd.DataFrame:
     """District-level POD/FAR per lead day, the way district warnings are judged: a district-day is
-    warned if any taluka is non-green, and an event if IMD shows heavy rain in any taluka. Same ±tol-day
+    warned if any taluka is non-green in `column`, and an event if IMD shows heavy rain in any taluka. Same ±tol-day
     window as `verify`. Days after the last IMD date are left out."""
     obs = imd.assign(date=pd.to_datetime(imd["date"]))
     heavy_dates = set(obs.loc[obs["mean_mm"] >= threshold_mm, "date"])
     last_obs = obs["date"].max()
-    df = replay.assign(d=pd.to_datetime(replay["valid_date"]), f=replay["colour"] != "green")
+    df = replay.assign(d=pd.to_datetime(replay["valid_date"]), f=replay[column] != "green")
     shifts = [pd.Timedelta(days=k) for k in range(-tolerance_days, tolerance_days + 1)]
     rows = []
     for lead, g in df.groupby("lead_day"):

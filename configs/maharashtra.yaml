@@ -116,8 +116,18 @@ colour_rules:
     red:    {category: extremely_heavy, min_prob: 0.5}
     orange: {category: very_heavy,      min_prob: 0.5}
     yellow: {category: heavy,           min_prob: 0.5}
-  # Rain far above the model's OWN climate (EFI), for when the model underestimates amounts so the
-  # absolute thresholds never fire (GEFS, August 2025: 0 of 30 heavy-rain taluka-days reached p ≥ 0.5).
+  # MAIN RULE since 31 Dec 2026: forecast rain amount (taluka average of the GEFS ensemble mean), docs/rain_colour_rule.md.
+  # GEFS is too dry at 25 km, so the cut-offs sit well below 64.5 mm. Learned on June-September 2021-24 with
+  # `vayu rain-rule`; they fit GEFS only. One value per forecast day; yellow's last value also covers later days,
+  # orange stops at its last day. No red: no taluka averaged ≥ 204.5 mm in 2021-24, so there is nothing to set it from.
+  # came_true = share of such proposals followed by heavy rain (≥ 64.5 mm, ±1 day), each year held out, by forecast day.
+  rain_mean:
+    model: gefs
+    yellow: {min_mm: [32, 25, 23], later_days: true, came_true: [0.34, 0.30, 0.29, 0.25, 0.27, 0.17, 0.23, 0.18, 0.17, 0.14]}
+    orange: {min_mm: [44, 33, 29], later_days: false, came_true: [0.47, 0.58, 0.42]}
+  # OLD RULE, rain far above the model's OWN climate (EFI). It set the colours until 31 Dec 2026; plain rain did better on
+  # 2021-24 (docs/hindcast_2021_24.md). Now shown beside the colour (`colour_efi`) and used only for models without
+  # rain_mean cut-offs (NCMRWF).
   # Taluka EFI = highest cell EFI in the taluka; red also needs SOT ≥ 0 (≥10 % of members beyond the
   # climate's 99th percentile). PLACEHOLDERS chosen on the August replay itself; unchanged since.
   rain_efi:

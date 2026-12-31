@@ -70,6 +70,25 @@ def propose_colour(probs: dict[str, float], rules: dict[str, dict[str, Any]]) ->
     return "green", None, 0.0
 
 
+def propose_colour_rain(mm: float, lead_day: int, rules: dict[str, dict[str, Any]]) -> tuple[str, float | None, float | None]:
+    """Highest colour whose forecast-rain cut-off for this lead day is reached.
+    Returns (colour, cut-off in mm, share of such proposals that came true on 2021-24)."""
+    if mm is None or np.isnan(mm):
+        return "green", None, None
+    for colour in ("red", "orange", "yellow"):
+        rule = rules.get(colour)
+        if rule is None:
+            continue
+        cuts = rule["min_mm"]
+        if lead_day > len(cuts) and not rule.get("later_days"):
+            continue
+        cut = float(cuts[min(lead_day, len(cuts)) - 1])
+        if mm >= cut:
+            shares = rule.get("came_true") or []
+            return colour, cut, float(shares[lead_day - 1]) if lead_day <= len(shares) else None
+    return "green", None, None
+
+
 def propose_colour_efi(efi: float, sot: float, rules: dict[str, dict[str, float]]) -> str:
     """Highest colour whose EFI (and optional SOT) rule is met; green if EFI is missing."""
     if efi is None or np.isnan(efi):
