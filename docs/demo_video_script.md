@@ -1,7 +1,7 @@
 # VAYU-DRISHTI demo video: script and shot list
 
 Seva First Innovation Challenge (Maharashtra), team Vimarsha. Target length **4–5 minutes**. If the
-organisers gave a different limit, cut sections 5 and 7 first.
+organisers gave a different limit, cut section 5 first, then shorten 8.
 
 The evaluation criteria this video should answer: *technology maturity*, *implementation capacity* and
 *possibility of actual use*. So show a working system on real 2025 data, scored against IMD, and say
@@ -81,7 +81,12 @@ plainly what is not done yet.
 > "A whole month of forecasts, for 10 days ahead and 16 talukas, re-runs in well under a minute on a student laptop.
 > No GPU, only free and open data."
 
-### 7 · What's next and close (4:05–4:40)
+### 7 · It runs live (4:05–4:25), sidebar "Live forecast (newest GEFS run)"
+- Open it once before recording, so it is already loaded (it stays ready for 30 minutes).
+> "And this is not only the past. This is today's forecast, for the next ten days, taluka by taluka. It is winter, so Nanded is dry and
+> everything is green, as it should be. From June, the same page would show the monsoon as it comes."
+
+### 8 · What's next and close (4:25–5:00)
 > "Next: use NCMRWF's finer 12 km ensemble to catch the smaller events we miss today; and run in shadow mode alongside IMD Mumbai and the
 > Nanded district administration through one monsoon. VAYU-DRISHTI: warnings that say how far
 > you can trust them, in Marathi. Thank you."
@@ -114,6 +119,8 @@ plainly what is not done yet.
 - That the NCMRWF replay is done. It is not run yet; every result here is from NOAA GEFS.
 - That the cut-offs are final. They were tested with each year held out, but on one district and one model.
 - That we warned Loha before its 201 mm. GEFS forecast 30 mm there and it stayed green; only 3 nearby talukas were coloured.
+- That live mode gives a full day-1 warning. Runs appear at about 12:15 IST, 7 hours into day 1; the first full day is day 2 (111 of 194 caught, 163 of 276 false).
+- That live mode has been tested on real monsoon days. It was built in the dry season; only the replays cover rain.
 - That IMD's date stamp is confirmed. Every season points to the day the 24 h ends, but IMD has not confirmed it, so matches use ±1 day.
 - That the EFI gives fewer false warnings because it knows the season. 2021–24 showed the opposite.
 - That district warnings almost always come true. 7 of 8 did in 2025, but only 20 of 37 in 2021–24.

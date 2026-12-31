@@ -34,6 +34,11 @@ N_DAYS = 10
 
 @lru_cache(maxsize=2)
 def open_store(url: str) -> xr.Dataset:
+    """The store as it was when first opened (fine for past dates; live mode needs open_fresh)."""
+    return open_fresh(url)
+
+
+def open_fresh(url: str) -> xr.Dataset:
     import icechunk
 
     repo = icechunk.Repository.open(icechunk.http_storage(url))

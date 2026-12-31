@@ -21,7 +21,8 @@ for y in 2021 2022 2023 2024; do uv run vayu replay --event monsoon_${y}_gefs; d
 uv run vayu hindcast                       # EFI vs mm rules on 2021-2024
 uv run vayu rain-rule                      # choose + test the rain cut-offs behind the colours (~15 s)
 uv run python dashboard/build_demo_data.py    # refresh the hosted app's data bundle (dashboard/demo_data/)
-uv run streamlit run dashboard/app.py      # Jun-Sep 2025 replays, IMD observations, approval -> CAP
+uv run vayu live                           # newest GEFS run: next 10 days for every taluka (~30 s)
+uv run streamlit run dashboard/app.py      # live forecast, Jun-Sep 2025 replays, IMD observations, approval -> CAP
 ```
 
 Need TempestExtremes (rain-system tracking)? Use conda/micromamba instead: see `environment.yml`.
@@ -78,6 +79,7 @@ vayu/detect   EFI, SOT
 vayu/track    TempestExtremes wrapper (step 6)
 vayu/sharpen  bicubic + hard rain conservation (U-Net later)
 vayu/boundaries.py  OSM taluka builder + validation (ODbL)
+vayu/live.py  newest GEFS run -> 10-day proposals
 vayu/alert    IMD rules, taluka aggregation, EN/MR reasons, CAP 1.2
 vayu/verify   POD/FAR, FSS, CRPS, Brier
 dashboard/    Streamlit forecaster review
@@ -90,6 +92,7 @@ dashboard/    Streamlit forecaster review
 | EFI/SOT, climate windows, IMD rain/heat rules, colour proposals, reasons, CAP 1.2, conservation, scores | implemented + unit tests |
 | ECDS fetch, GRIB -> Zarr | written and tested on synthetic GRIB; **not yet run against real ECDS data** |
 | Dashboard | Hosted at https://vayu-drishti-nanded.streamlit.app (redeploys on push; reads `dashboard/demo_data/`). August replay, September and June–July tests: forecast-rain and EFI maps, taluka proposals (EN/MR), IMD observed rain, approve -> CAP zip, event timeline, verification tab. Synthetic mode kept for testing |
+| **Live forecast** (31 Dec 2026) | `vayu live` and the dashboard's first option: the newest complete GEFS run, 10 days, same colour rule. Runs appear at about 12:15 IST, so the first full day ahead is forecast day 2. Identical to the replays on all 115 runs of 2025. No EFI, no live scores yet; outside June–September the cut-offs are untested. Details: [docs/live_mode.md](docs/live_mode.md) |
 | Taluka boundaries | `vayu boundaries`: 16 Nanded talukas from OSM with Marathi names, validated against the Collector's list (100 % district coverage, no overlaps) |
 | IMD rainfall (truth) | `vayu obs-rain`: Jun–Sep 2025 real-time 0.25° grid, all 122 days, area-weighted per taluka. **Provisional**; the IMD date convention is still to confirm |
 | August 2025 replay (GEFS) | 23 GEFS runs (7–29 Aug) + 212 climate runs (2021–24) from dynamical.org. `vayu replay`: EFI/SOT vs GEFS's own climate (3,844 samples per cell). Day 1, ±1 day vs IMD: EFI proposals caught 19 of 30 heavy-rain taluka-days (FAR 0.53); fixed mm thresholds caught 0. Thresholds chosen on August itself |

@@ -14,6 +14,7 @@
   vayu corrected-mm                            bias-corrected mm rule vs the EFI on every GEFS replay
   vayu hindcast                                EFI vs millimetre rules on the 2021-2024 monsoons, own year held out
   vayu rain-rule                               choose + test the rain cut-offs behind the colours, own year held out
+  vayu live                                    newest GEFS run: 10-day taluka outlook, saved for later scoring
   vayu demo-cap                                write a sample CAP 1.2 file from SYNTHETIC data
 """
 
@@ -67,6 +68,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("obs-years")
     sub.add_parser("hindcast")
     sub.add_parser("rain-rule")
+    sub.add_parser("live")
     p = sub.add_parser("corrected-mm"); p.add_argument("--fit", choices=["climate", "window", "august"], default="climate")
     sub.add_parser("demo-cap")
 
@@ -239,6 +241,21 @@ def main(argv: list[str] | None = None) -> int:
         print("\nEach year held out:"); print(r["scores"].round(2).to_string(index=False))
         out = data_path(cfg, "outputs") / "hindcast"; out.mkdir(parents=True, exist_ok=True)
         r["scores"].to_csv(out / "rain_rule_2021_24.csv", index=False)      # shown on the dashboard
+
+    elif a.cmd == "live":
+        from vayu.boundaries import load
+        from vayu.live import day_window, fetch, first_full_day, save
+
+        fields, rows = fetch(cfg, load(data_path(cfg, "boundaries")))
+        init = _date(fields.attrs["init_date"])
+        print(f"GEFS run {init} 00 UTC, {fields.attrs['members']} members. Mean forecast rain (mm) by day the 24 h starts:")
+        print(rows.pivot(index="unit", columns="valid_date", values="ens_mean_mm").round(0).astype(int)
+              .rename(columns=lambda c: c[5:]).to_string())
+        warned = rows[rows["colour"] != "green"]
+        print("\n".join(warned["reason_en"]) if len(warned) else "No warning proposed for any taluka.")
+        d = first_full_day(init, dt.datetime.now(dt.timezone.utc))
+        print(f"First full day still ahead: day {d}, from {day_window(init, d)[0]:%d %b %H:%M} IST.")
+        print(f"wrote {save(fields, rows, data_path(cfg, 'outputs'))}")
 
     elif a.cmd == "corrected-mm":
         import pandas as pd

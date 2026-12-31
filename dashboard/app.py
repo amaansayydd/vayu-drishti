@@ -4,6 +4,7 @@
 
 Default view: the August 2025 replay for Nanded (NOAA GEFS), with IMD's observed rain beside it. Forecast rain
 sets the colours (cut-offs learned on 2021-24, docs/rain_colour_rule.md); the EFI is shown beside it. Needs `vayu replay --event monsoon_2025_aug` (and `monsoon_2025_sep_gefs`) and `vayu obs-rain`.
+"Live forecast" fetches the newest GEFS run (vayu/live.py, docs/live_mode.md) and has no EFI and no observations yet.
 A SYNTHETIC mode remains for testing the interface without data, with a banner saying so.
 
 Flow: pick a model run and forecast day -> forecast rain and EFI maps, proposed taluka colours, IMD observed rain
@@ -33,6 +34,7 @@ from vayu.alert.reasons import Proposal  # noqa: E402
 from vayu.config import data_path, load_config  # noqa: E402
 
 IMD_RGB = {"green": "#2e7d32", "yellow": "#fbc02d", "orange": "#ef6c00", "red": "#c62828"}
+LIVE = "Live forecast (newest GEFS run)"
 COLOUR_ORDER = {"red": 0, "orange": 1, "yellow": 2, "green": 3}
 # Replays shown in the sidebar: event name -> (label, default model run).
 EVENTS = {"monsoon_2025_aug": ("August 2025 replay (NOAA GEFS)", "2025-08-14"),
@@ -45,11 +47,11 @@ RAIN_CMAP = ListedColormap(["#f7f7f7", "#c6dbef", "#6baed6", "#2171b5", "#fdae61
 T = {
     "English": {"run": "Model run (00 UTC)", "day": "Forecast day",
                 "none": "No warning proposed for any taluka on this day.", "props": "Proposals for forecaster review",
-                "approve": "Approve", "reject": "Reject", "approved": "✅ approved", "rejected": "❌ rejected",
+                "live": "Next 10 days: forecast rain per taluka (mm)", "taluka": "Taluka", "approve": "Approve", "reject": "Reject", "approved": "✅ approved", "rejected": "❌ rejected",
                 "pending": "⏳ pending"},
     "मराठी": {"run": "मॉडेल रन (00 UTC)", "day": "अंदाजाचा दिवस",
               "none": "या दिवशी कोणत्याही तालुक्यासाठी इशारा प्रस्तावित नाही.", "props": "पूर्वानुमानकारांच्या पुनरावलोकनासाठी प्रस्ताव",
-              "approve": "मंजूर करा", "reject": "नाकारा", "approved": "✅ मंजूर", "rejected": "❌ नाकारले",
+              "live": "पुढील 10 दिवस: प्रत्येक तालुक्यातील पावसाचा अंदाज (मिमी)", "taluka": "तालुका", "approve": "मंजूर करा", "reject": "नाकारा", "approved": "✅ मंजूर", "rejected": "❌ नाकारले",
               "pending": "⏳ प्रलंबित"},
 }
 # Map text stays in English: matplotlib has no Devanagari shaping (vowel signs and conjuncts would render
@@ -111,6 +113,17 @@ def load_fields(path: Path, stamp: float) -> xr.Dataset:
     return xr.open_dataset(path).load()
 
 
+@st.cache_data(ttl=1800, show_spinner="Fetching the newest GEFS run (15 to 30 seconds)…")
+def fetch_live():
+    """Newest complete run, shared by all visitors and refreshed after 30 minutes. A failure is not cached."""
+    from vayu import live
+
+    fields, rows = live.fetch(cfg, load_talukas())
+    if not use_demo:                    # on a laptop, keep the run: for scoring later, and for a venue without internet
+        live.save(fields, rows, data_path(cfg, "outputs"))
+    return fields, rows
+
+
 def nanded_crop(da: xr.DataArray) -> xr.DataArray:
     b = cfg["area"]["nanded"]
     return da.sel(latitude=slice(b["south"], b["north"]), longitude=slice(b["west"], b["east"]))
@@ -147,8 +160,9 @@ def cap_zip(rows: list[pd.Series], reviewer: str) -> bytes:
 # ---------------- sidebar ----------------
 st.sidebar.markdown("### VAYU-DRISHTI")
 lang = st.sidebar.radio("Language / भाषा", ["English", "मराठी"], horizontal=True)
-modes = [EVENTS[e][0] for e in available] + ["Synthetic demo"]
-mode = st.sidebar.radio("Data", modes, index=0)
+modes = ([LIVE] if boundaries_path.exists() else []) + [EVENTS[e][0] for e in available] + ["Synthetic demo"]
+mode = st.sidebar.radio("Data", modes, index=1 if available else 0)      # opens on August 2025, not on the live run
+is_live = mode == LIVE
 event = next((e for e in available if EVENTS[e][0] == mode), None)
 tx = T[lang]
 mr = lang == "मराठी"
@@ -171,31 +185,69 @@ if mode.startswith("Synthetic"):
     st.dataframe(rows.drop(columns=["reason_en", "reason_mr"]), use_container_width=True)
     st.stop()
 
-out_dir = replay_dirs[event]
-replay = load_replay(out_dir / "talukas.csv", _stamp(out_dir / "talukas.csv"))
-imd_csv = imd_csvs[-1] if imd_csvs else None
-imd = load_imd(imd_csv, _stamp(imd_csv) if imd_csv else 0.0)
 talukas = load_talukas()
-inits = sorted(replay["init_date"].unique())
-init = st.sidebar.select_slider(tx["run"], options=inits,
-                                value=EVENTS[event][1] if EVENTS[event][1] in inits else inits[0])
-lead = st.sidebar.slider(tx["day"], 1, int(replay["lead_day"].max()), 1)
+if is_live:
+    from vayu.live import IST, day_window, first_full_day, load_saved
+
+    try:
+        live_fields, replay = fetch_live()
+    except Exception as err:  # noqa: BLE001 - no internet, the store is down, or no complete run
+        saved = None if use_demo else load_saved(data_path(cfg, "outputs"))
+        if saved is None:
+            st.error(f"The live forecast could not be fetched ({type(err).__name__}). Try again in a few minutes, or choose a "
+                     "replay in the sidebar.")
+            st.stop()
+        live_fields, replay = saved
+        st.warning("No connection to the forecast source: showing the last run saved on this computer.")
+    imd = None
+    init = live_fields.attrs["init_date"]
+    init_day, now = dt.date.fromisoformat(init), dt.datetime.now(IST)
+    lead = st.sidebar.slider(tx["day"], 1, int(replay["lead_day"].max()), first_full_day(init_day, now), key=f"live_day_{init}")
+    start, end = day_window(init_day, lead)
+    st.sidebar.caption(f"Day {lead}: {start:%d %b %H:%M} to {end:%d %b %H:%M} IST. "
+                       + ("Already over." if end <= now else "Already under way." if start <= now else ""))
+    if st.sidebar.button("Check for a newer run"):
+        fetch_live.clear(); st.rerun()
+    fields = live_fields.sel(lead_day=lead)
+else:
+    out_dir = replay_dirs[event]
+    replay = load_replay(out_dir / "talukas.csv", _stamp(out_dir / "talukas.csv"))
+    imd_csv = imd_csvs[-1] if imd_csvs else None
+    imd = load_imd(imd_csv, _stamp(imd_csv) if imd_csv else 0.0)
+    inits = sorted(replay["init_date"].unique())
+    init = st.sidebar.select_slider(tx["run"], options=inits,
+                                    value=EVENTS[event][1] if EVENTS[event][1] in inits else inits[0])
+    lead = st.sidebar.slider(tx["day"], 1, int(replay["lead_day"].max()), 1)
+    fields = load_fields(out_dir / f"{init}.nc", _stamp(out_dir / f"{init}.nc")).sel(lead_day=lead)
 st.sidebar.caption("Forecast day 1 = first 24 h after the 00 UTC run (05:30 IST to 05:30 IST next morning).")
 
 day_rows = replay[(replay["init_date"] == init) & (replay["lead_day"] == lead)].copy()
 rain_day = day_rows["valid_date"].iloc[0]
-fields = load_fields(out_dir / f"{init}.nc", _stamp(out_dir / f"{init}.nc")).sel(lead_day=lead)
 
-tab_review, tab_event, tab_verify, tab_how = st.tabs(
-    ["Forecaster review", "Event timeline", "Verification vs IMD", "How it works"])
+if is_live:
+    tab_review, tab_how = st.tabs(["Live forecast and review", "How it works"])
+else:
+    tab_review, tab_event, tab_verify, tab_how = st.tabs(
+        ["Forecaster review", "Event timeline", "Verification vs IMD", "How it works"])
 
 # ---------------- review ----------------
 with tab_review:
-    n_clim = int(day_rows["clim_samples"].iloc[0])
+    if is_live:
+        st.error("**Not an official warning.** This is a student prototype in shadow mode. For real decisions follow IMD "
+                 "(mausam.imd.gov.in) and the district administration.")
+        age_h = (now - day_window(init_day, 1)[0]).total_seconds() / 3600
+        if age_h > 36:
+            st.warning(f"This run is {age_h:.0f} hours old. A newer one should exist: the source may be late.")
+        if init_day.month not in cfg["colour_rules"]["rain_mean"]["learned_months"]:
+            st.info("**Outside the monsoon.** The colour cut-offs were learned on June–September rain and are untested at this "
+                    "time of year, so no success rate is given. Nanded is normally dry now: all green is what to expect.")
     c = st.columns(4)
     c[0].metric("Rain day", pd.Timestamp(rain_day).strftime("%d %b"))
     c[1].metric("Issued from run", pd.Timestamp(init).strftime("%d %b"), f"day {lead}", delta_color="off")
-    c[2].metric("Model-climate sample", f"{n_clim:,}", "past GEFS forecasts / cell", delta_color="off")
+    if is_live:
+        c[2].metric("Forecasts averaged", int(live_fields.attrs["members"]), "of 31 GEFS members", delta_color="off")
+    else:
+        c[2].metric("Model-climate sample", f"{int(day_rows['clim_samples'].iloc[0]):,}", "past GEFS forecasts / cell", delta_color="off")
     c[3].metric("Non-green proposals", int((day_rows["colour"] != "green").sum()), "of 16 talukas", delta_color="off")
 
     from vayu.alert.district import district_summary
@@ -204,11 +256,26 @@ with tab_review:
     box = {"green": st.info, "yellow": st.warning, "orange": st.warning, "red": st.error}[summ["colour"]]
     box(("**जिल्हा सारांश:** " + summ["text_mr"]) if mr else ("**District summary:** " + summ["text_en"]))
 
-    imd_shift = st.radio("IMD date shown", [0, 1], horizontal=True,
-                         format_func=lambda k: "same date as rain day" if k == 0 else "next date (IMD's 24 h ends 08:30 IST next morning)")
-    obs_date = (pd.Timestamp(rain_day) + pd.Timedelta(days=imd_shift)).strftime("%Y-%m-%d")
-    fig, grid_axes = plt.subplots(2, 2, figsize=(13, 11))
-    axes = grid_axes.ravel()
+    if is_live:
+        st.markdown(f"**{tx['live']}**")
+        names = replay.drop_duplicates("unit").set_index("unit")["unit_mr"]
+        head = lambda d: pd.Timestamp(d).strftime("%d %b")  # noqa: E731
+        mm, colr = (replay.pivot(index="unit", columns="valid_date", values=v).rename(columns=head) for v in ("ens_mean_mm", "colour"))
+        if mr:
+            mm.index = colr.index = [names[u] for u in mm.index]
+        mm.index.name = colr.index.name = tx["taluka"]
+        # Green cells stay plain so that a warning stands out.
+        shade = colr.map(lambda v: "" if v == "green" else f"background-color: {IMD_RGB[v]}aa; font-weight: 600")
+        st.dataframe(mm.style.format("{:.0f}").apply(lambda _: shade, axis=None), use_container_width=True, height=600)
+        st.caption("Average of the GEFS forecasts for the 24 h starting 05:30 IST on each date. Coloured cells have a warning "
+                   "proposal; no colour means green. Maps and proposals below are for the forecast day chosen in the sidebar.")
+        fig, axes = plt.subplots(1, 2, figsize=(13, 5.6))
+    else:
+        imd_shift = st.radio("IMD date shown", [0, 1], horizontal=True,
+                             format_func=lambda k: "same date as rain day" if k == 0 else "next date (IMD's 24 h ends 08:30 IST next morning)")
+        obs_date = (pd.Timestamp(rain_day) + pd.Timedelta(days=imd_shift)).strftime("%Y-%m-%d")
+        fig, grid_axes = plt.subplots(2, 2, figsize=(13, 11))
+        axes = grid_axes.ravel()
     g = nanded_crop(fields["ens_mean"])
     im = axes[0].pcolormesh(g.longitude, g.latitude, g, cmap=FC_CMAP, norm=BoundaryNorm(FC_LEVELS, FC_CMAP.N), shading="nearest")
     fig.colorbar(im, ax=axes[0], fraction=0.046, pad=0.02, label="mm / 24 h, average of 31 forecasts", ticks=FC_LEVELS)
@@ -219,19 +286,20 @@ with tab_review:
     label_talukas(axes[1], talukas)
     style_axes(axes[1], talukas, MAP_TITLES["prop"])
 
-    e = nanded_crop(fields["efi"])
-    im = axes[2].pcolormesh(e.longitude, e.latitude, e, cmap="RdBu_r", vmin=-1, vmax=1, shading="nearest")
-    fig.colorbar(im, ax=axes[2], fraction=0.046, pad=0.02, label="EFI")
-    style_axes(axes[2], talukas, MAP_TITLES["efi"])
+    if not is_live:
+        e = nanded_crop(fields["efi"])
+        im = axes[2].pcolormesh(e.longitude, e.latitude, e, cmap="RdBu_r", vmin=-1, vmax=1, shading="nearest")
+        fig.colorbar(im, ax=axes[2], fraction=0.046, pad=0.02, label="EFI")
+        style_axes(axes[2], talukas, MAP_TITLES["efi"])
 
-    grid = load_imd_grid(imd_ncs[-1] if imd_ncs else None, _stamp(imd_ncs[-1]) if imd_ncs else 0.0)
-    if grid is not None and np.datetime64(obs_date) in grid["time"].values:
-        o = nanded_crop(grid.sel(time=obs_date))
-        im = axes[3].pcolormesh(o.longitude, o.latitude, o, cmap=RAIN_CMAP,
-                                norm=BoundaryNorm(RAIN_LEVELS, RAIN_CMAP.N), shading="nearest")
-        fig.colorbar(im, ax=axes[3], fraction=0.046, pad=0.02, label="mm / 24 h", ticks=RAIN_LEVELS[:-1])
-    label_talukas(axes[3], talukas)
-    style_axes(axes[3], talukas, f"{MAP_TITLES['obs']}, IMD date {pd.Timestamp(obs_date):%d %b}")
+        grid = load_imd_grid(imd_ncs[-1] if imd_ncs else None, _stamp(imd_ncs[-1]) if imd_ncs else 0.0)
+        if grid is not None and np.datetime64(obs_date) in grid["time"].values:
+            o = nanded_crop(grid.sel(time=obs_date))
+            im = axes[3].pcolormesh(o.longitude, o.latitude, o, cmap=RAIN_CMAP,
+                                    norm=BoundaryNorm(RAIN_LEVELS, RAIN_CMAP.N), shading="nearest")
+            fig.colorbar(im, ax=axes[3], fraction=0.046, pad=0.02, label="mm / 24 h", ticks=RAIN_LEVELS[:-1])
+        label_talukas(axes[3], talukas)
+        style_axes(axes[3], talukas, f"{MAP_TITLES['obs']}, IMD date {pd.Timestamp(obs_date):%d %b}")
     fig.tight_layout()
     st.pyplot(fig)
     d = min(lead, len(YELLOW_MM)) - 1
@@ -239,15 +307,19 @@ with tab_review:
                + (f", orange from {ORANGE_MM[lead - 1]} mm" if lead <= len(ORANGE_MM) else "; no orange after day 3, and most "
                   "warnings this far ahead are false")
                + ". The cut-offs are far below IMD's 64.5 mm because GEFS forecasts too little rain; they were learned on the "
-                 "2021–24 monsoons. The two rain maps use different scales. Red is not proposed: there was no case to learn it from.")
-    st.caption("EFI: +1 = every member beyond anything GEFS forecast for this lead day within ±15 days of this date in "
+                 "2021–24 monsoons. " + ("" if is_live else "The two rain maps use different scales. ")
+               + "Red is not proposed: there was no case to learn it from.")
+    st.caption("New runs appear at about 12:15 IST, when day 1 is already 7 hours old, so the page opens on the next full day. "
+               "The EFI and IMD's observed rain are not shown live. Forecast: NOAA GEFS via dynamical.org (CC BY 4.0). "
+               "Boundaries © OpenStreetMap contributors (ODbL)." if is_live else
+               "EFI: +1 = every member beyond anything GEFS forecast for this lead day within ±15 days of this date in "
                "2021–24; 0 = a normal forecast. IMD panel: 24 h ending 08:30 IST; IMD's date stamp is "
                "unverified (±1 day). Forecast: NOAA GEFS via dynamical.org (CC BY 4.0). Observations: IMD "
                "real-time gridded rainfall (provisional). Boundaries © OpenStreetMap contributors (ODbL).")
 
-    left, right = st.columns([3, 2])
-    with left:
-        if imd is not None:
+    left, right = (None, st.container()) if is_live else st.columns([3, 2])      # live has no IMD table to put on the left
+    if left is not None and imd is not None:
+        with left:
             obs_day = imd[imd["date"] == rain_day].set_index("taluka")
             nxt = (pd.Timestamp(rain_day) + pd.Timedelta(days=1)).strftime("%Y-%m-%d")
             obs_next = imd[imd["date"] == nxt].set_index("taluka")
@@ -299,6 +371,37 @@ with tab_review:
 
                     pretty = minidom.parseString(z.read(z.namelist()[0])).toprettyxml(indent="  ")
                     st.code("\n".join(l for l in pretty.splitlines() if l.strip()), language="xml")
+
+# ---------------- how it works ----------------
+with tab_how:
+    st.markdown("""
+**1 · Ensemble forecast.** NOAA GEFS, 31 members, 0.25°, 10 days. (NCMRWF's finer 12 km ensemble is planned.)
+Each run is turned into daily rain per member.
+
+**2 · Forecast rain sets the colour.** GEFS forecasts too little rain at 25 km, so IMD's 64.5 mm would almost never be reached. The
+2021–24 monsoons show which *forecast* amounts were followed by real heavy rain: from 32 mm one day ahead, 25 mm two days ahead and
+23 mm three days ahead. Those are the yellow cut-offs; orange marks the heaviest forecasts (44, 33 and 29 mm).
+
+**3 · How unusual is it?** The **Extreme Forecast Index** (EFI, ECMWF's method) compares each forecast with 3,844 past GEFS
+forecasts for the same lead day and season (±15 days, 2021–2024; 2025 held out). It used to set the colours. On 2021–24, plain
+forecast rain did better, so the EFI is now context: it tells the forecaster whether this much rain is unusual for the season.
+Each of Nanded's 16 talukas (OpenStreetMap boundaries) gets a proposed colour with a plain reason in English and Marathi, including how
+often proposals like it came true.
+
+**4 · Forecaster decides.** Nothing goes out automatically. The forecaster approves or rejects each proposal;
+approved ones are exported as CAP 1.2 alerts (the format used by India's Sachet / NDMA common alerting
+system), marked status=Test while in shadow mode.
+
+**Live or replay.** "Live forecast" runs steps 1, 2 and 4 on the newest GEFS run, published daily at about 12:15 IST. The replays do
+the same for 2025 dates, so they can be checked against what really fell.
+
+**5 · Verify.** Every replayed proposal is scored against IMD's observed gridded rainfall.
+
+Runs on a student laptop: a month's replay (25 runs × 10 days × 16 talukas) takes about 20 seconds on four cores.
+""")
+
+if is_live:           # nothing observed yet, so no timeline or scores
+    st.stop()
 
 # ---------------- event timeline ----------------
 with tab_event:
@@ -443,28 +546,3 @@ with tab_verify:
                    "are flagged, the district summary says 'heavy rain possible at a few places' instead of implying every "
                    "taluka will get it.")
         st.warning(LIMITS[event])
-
-# ---------------- how it works ----------------
-with tab_how:
-    st.markdown("""
-**1 · Ensemble forecast.** NOAA GEFS, 31 members, 0.25°, 10 days (NCMRWF NEPS-G for September replays).
-Each run is turned into daily rain per member.
-
-**2 · Forecast rain sets the colour.** GEFS forecasts too little rain at 25 km, so IMD's 64.5 mm would almost never be reached. The
-2021–24 monsoons show which *forecast* amounts were followed by real heavy rain: from 32 mm one day ahead, 25 mm two days ahead and
-23 mm three days ahead. Those are the yellow cut-offs; orange marks the heaviest forecasts (44, 33 and 29 mm).
-
-**3 · How unusual is it?** The **Extreme Forecast Index** (EFI, ECMWF's method) compares each forecast with 3,844 past GEFS
-forecasts for the same lead day and season (±15 days, 2021–2024; 2025 held out). It used to set the colours. On 2021–24, plain
-forecast rain did better, so the EFI is now context: it tells the forecaster whether this much rain is unusual for the season.
-Each of Nanded's 16 talukas (OpenStreetMap boundaries) gets a proposed colour with a plain reason in English and Marathi, including how
-often proposals like it came true.
-
-**4 · Forecaster decides.** Nothing goes out automatically. The forecaster approves or rejects each proposal;
-approved ones are exported as CAP 1.2 alerts (the format used by India's Sachet / NDMA common alerting
-system), marked status=Test while in shadow mode.
-
-**5 · Verify.** Every proposal is scored against IMD's observed gridded rainfall.
-
-Runs on a student laptop: a month's replay (25 runs × 10 days × 16 talukas) takes about 20 seconds on four cores.
-""")

@@ -10,3 +10,6 @@ geopandas>=0.14
 pyogrio>=0.7
 shapely>=2.0
 pyyaml>=6.0
+regionmask>=0.12    # live mode: talukas on the forecast grid
+zarr>=3.0           # live mode: reads the GEFS store
+icechunk>=2         # live mode: reads the GEFS store

@@ -90,6 +90,10 @@ gefs:
     half_window_days: 15
     upgrade_splits: []
 
+# Live mode (`vayu live`, docs/live_mode.md): use a run only if at least this many of its 31 members are complete.
+live:
+  min_members: 25
+
 # Day definition. IMD's rainfall day ends 08:30 IST (03 UTC); with 6-hourly steps from 00 UTC we
 # can only approximate with 00-00 UTC days. Flag this in any verification report.
 day_boundary_utc_hour: 0
@@ -123,6 +127,7 @@ colour_rules:
   # came_true = share of such proposals followed by heavy rain (≥ 64.5 mm, ±1 day), each year held out, by forecast day.
   rain_mean:
     model: gefs
+    learned_months: [6, 7, 8, 9]     # month the run starts; other months get colours but no success rate
     yellow: {min_mm: [32, 25, 23], later_days: true, came_true: [0.34, 0.30, 0.29, 0.25, 0.27, 0.17, 0.23, 0.18, 0.17, 0.14]}
     orange: {min_mm: [44, 33, 29], later_days: false, came_true: [0.47, 0.58, 0.42]}
   # OLD RULE, rain far above the model's OWN climate (EFI). It set the colours until 31 Dec 2026; plain rain did better on
