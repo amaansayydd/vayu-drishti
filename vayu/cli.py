@@ -14,6 +14,7 @@
   vayu corrected-mm                            bias-corrected mm rule vs the EFI on every GEFS replay
   vayu hindcast                                EFI vs millimetre rules on the 2021-2024 monsoons, own year held out
   vayu rain-rule                               choose + test the rain cut-offs behind the colours, own year held out
+  vayu season-test --event monsoon_2026_gefs   score a season with the colour rules left as they are
   vayu live                                    newest GEFS run: 10-day taluka outlook, saved for later scoring
   vayu demo-cap                                write a sample CAP 1.2 file from SYNTHETIC data
 """
@@ -68,6 +69,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("obs-years")
     sub.add_parser("hindcast")
     sub.add_parser("rain-rule")
+    p = sub.add_parser("season-test"); p.add_argument("--event", default="monsoon_2026_gefs")
     sub.add_parser("live")
     p = sub.add_parser("corrected-mm"); p.add_argument("--fit", choices=["climate", "window", "august"], default="climate")
     sub.add_parser("demo-cap")
@@ -189,8 +191,11 @@ def main(argv: list[str] | None = None) -> int:
         csv = replay_event(cfg, a.event, data_path(cfg, "zarr"), data_path(cfg, "outputs"), load(bpath),
                            log=lambda m: print(m, flush=True), jobs=a.jobs)
         print(f"wrote {csv}")
-        final = cfg["events"][a.event]["init_dates"][0] < "2025"      # 2021-24: IMD's final data, else real-time
-        imd = sorted(data_path(cfg, "obs").glob("imd_final_talukas_*.csv" if final else "imd_rain_talukas_*.csv"))
+        from vayu.verify.imd_obs import series_file
+
+        year = int(cfg["events"][a.event]["init_dates"][0][:4])      # 2021-24: IMD's final data, else real-time
+        obs = data_path(cfg, "obs")
+        imd = sorted(obs.glob("imd_final_talukas_*.csv")) if year < 2025 else [f for f in [series_file(obs, year)] if f]
         if imd:
             r = best_day_shift(pd.read_csv(csv), pd.read_csv(imd[-1]))
             print("Day-1 forecast vs IMD taluka rain, correlation by IMD date shift: "
@@ -242,6 +247,24 @@ def main(argv: list[str] | None = None) -> int:
         out = data_path(cfg, "outputs") / "hindcast"; out.mkdir(parents=True, exist_ok=True)
         r["scores"].to_csv(out / "rain_rule_2021_24.csv", index=False)      # shown on the dashboard
 
+    elif a.cmd == "season-test":
+        import pandas as pd
+
+        from vayu.verify.imd_obs import series_file
+        from vayu.verify.season_test import score_season
+
+        csv = data_path(cfg, "outputs") / "replay" / "gefs" / a.event / "talukas.csv"
+        obs = series_file(data_path(cfg, "obs"), int(cfg["events"][a.event]["init_dates"][0][:4]))
+        if not csv.exists() or obs is None:
+            print(f"Run `vayu obs-rain` and `vayu replay --event {a.event}` first."); return 1
+        r = score_season(cfg, pd.read_csv(csv), pd.read_csv(obs))
+        out = data_path(cfg, "outputs") / "season_test" / a.event
+        out.mkdir(parents=True, exist_ok=True)
+        print(f"{r['forecasts']} taluka forecasts scored, {r['left_out']} left out (IMD data missing)")
+        for name in ("talukas", "by_month", "district", "colours", "auc", "intervals"):
+            print(f"\n{name}"); print(r[name].round(3).to_string(index=False))
+            r[name].to_csv(out / f"{name}.csv", index=False)
+
     elif a.cmd == "live":
         from vayu.boundaries import load
         from vayu.live import day_window, fetch, first_full_day, save
@@ -262,8 +285,9 @@ def main(argv: list[str] | None = None) -> int:
 
         from vayu.boundaries import load
         from vayu.verify.corrected_mm import run
+        from vayu.verify.imd_obs import series_file
 
-        imd = pd.read_csv(sorted(data_path(cfg, "obs").glob("imd_rain_talukas_*.csv"))[-1])
+        imd = pd.read_csv(series_file(data_path(cfg, "obs"), 2025))
         final = sorted(data_path(cfg, "obs").glob("imd_final_talukas_*.csv"))
         if a.fit != "august" and not final:
             print("Run `vayu obs-years` first."); return 1

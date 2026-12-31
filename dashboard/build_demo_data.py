@@ -19,6 +19,7 @@ import xarray as xr
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from vayu.config import data_path, load_config  # noqa: E402
+from vayu.verify.imd_obs import series_file  # noqa: E402
 
 EVENTS = ["monsoon_2025_aug", "monsoon_2025_sep_gefs", "monsoon_2025_junjul_gefs"]
 OUT = Path(__file__).resolve().parent / "demo_data"
@@ -49,8 +50,8 @@ def main() -> None:
         shutil.copy2(data_path(cfg, "outputs") / "hindcast" / name, OUT / name)
 
     obs = data_path(cfg, "obs")
-    shutil.copy2(sorted(obs.glob("imd_rain_talukas_*.csv"))[-1], OUT / "obs" / "imd_rain_talukas.csv")
-    grid = xr.open_dataset(sorted(obs.glob("imd_rain_realtime_*.nc"))[-1])
+    shutil.copy2(series_file(obs, 2025), OUT / "obs" / "imd_rain_talukas.csv")
+    grid = xr.open_dataset(sorted(obs.glob("imd_rain_realtime_2025-*.nc"))[-1])
     grid = grid.sel(time=slice("2025-06-01", "2025-10-10"), **box)
     grid["rain"] = grid["rain"].astype("float32")
     grid.to_netcdf(OUT / "obs" / "imd_rain_realtime.nc")

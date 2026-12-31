@@ -73,8 +73,8 @@ if use_demo:
     hindcast_dir = DEMO
 else:
     replay_dirs = {e: data_path(cfg, "outputs") / "replay" / "gefs" / e for e in EVENTS}
-    imd_csvs = sorted(data_path(cfg, "obs").glob("imd_rain_talukas_*.csv"))
-    imd_ncs = sorted(data_path(cfg, "obs").glob("imd_rain_realtime_*.nc"))
+    imd_csvs = sorted(data_path(cfg, "obs").glob("imd_rain_talukas_2025-*.csv"))
+    imd_ncs = sorted(data_path(cfg, "obs").glob("imd_rain_realtime_2025-*.nc"))
     boundaries_path = data_path(cfg, "boundaries")
     hindcast_dir = data_path(cfg, "outputs") / "hindcast"
 available = [e for e in EVENTS if (replay_dirs[e] / "talukas.csv").exists()] if boundaries_path.exists() else []

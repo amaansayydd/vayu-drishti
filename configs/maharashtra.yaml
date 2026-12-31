@@ -53,6 +53,9 @@ events:
   monsoon_2023_gefs: {source: gefs, init_dates: ["2023-06-01", "2023-09-30"], max_lead: 3}
   monsoon_2024_gefs: {source: gefs, init_dates: ["2024-06-01", "2024-09-30"], max_lead: 3}
 
+  # Never used for any choice: tests the finished colour rules. Method fixed before download (docs/test_2026.md).
+  monsoon_2026_gefs: {source: gefs, init_dates: ["2026-06-01", "2026-09-30"]}
+
 # TIGGE via the ECMWF Data Store (ECDS, dataset "tigge-forecasts"). The Web API route closed 27 May 2026.
 tigge:
   origin: ncmrwf          # ECDS name (MARS origin code was "dems")

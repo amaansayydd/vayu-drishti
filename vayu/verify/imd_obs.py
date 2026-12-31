@@ -54,6 +54,12 @@ def download(start: str, end: str, raw_dir: Path, var: str = "rain") -> tuple[li
 FINAL_NOTE = "IMD final 0.25° gridded rainfall (yearly archive files) via imdlib. 24 h totals ending 08:30 IST."
 
 
+def series_file(obs_dir: Path, year: int) -> Path | None:
+    """The real-time taluka series for one year's monsoon (the longest, if there are several), or None."""
+    files = list(obs_dir.glob(f"imd_rain_talukas_{year}-*.csv"))
+    return max(files, key=lambda f: f.stat().st_size) if files else None
+
+
 def _year_file(year: int, root: Path) -> Path:
     return root / "rain" / f"{year}.grd"
 
